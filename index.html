@@ -98,7 +98,7 @@ async function checkout(){
  const btn=document.querySelector('#cartBackdrop .cta');
  const oldText=btn.textContent;btn.disabled=true;btn.textContent='CONECTANDO AO MERCADO PAGO...';
  try{
-  const response=await fetch('/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});
+  const response=await fetch('https://al-skateboard-api.onrender.com/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Não foi possível iniciar o pagamento.');
   if(!data.checkout_url)throw new Error('O Mercado Pago não retornou o endereço de pagamento.');
