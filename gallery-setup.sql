@@ -15,3 +15,8 @@ create table if not exists public.customer_photos (
 alter table public.customer_photos enable row level security;
 -- O acesso é feito exclusivamente pela API do servidor usando a chave service_role.
 -- Não crie políticas públicas de leitura ou gravação para esta tabela.
+
+-- Bucket privado: somente a API do servidor pode ler ou gravar as imagens.
+insert into storage.buckets (id, name, public)
+values ('customer-photos', 'customer-photos', false)
+on conflict (id) do update set public = false;
