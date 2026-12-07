@@ -317,7 +317,7 @@ app.post('/api/create-order', async (req, res) => {
 
     // Recalcula no servidor o frete selecionado para impedir alteração do preço no navegador.
     const shipping = req.body?.shipping;
-    if (!shipping || !/^\\d{8}$/.test(String(shipping.postal_code || '')) || !String(shipping.service_id || '')) {
+    if (!shipping || !/^\d{8}$/.test(String(shipping.postal_code || '')) || !String(shipping.service_id || '')) {
       return res.status(400).json({ error: 'Selecione uma opção de frete válida antes de pagar.' });
     }
     if (items.length !== 1 || items[0].id !== '1') {
