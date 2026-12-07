@@ -315,56 +315,65 @@ app.post('/api/create-order', async (req, res) => {
       });
     }
 
-    // Recalcula no servidor o frete selecionado para impedir alteração do preço no navegador.
-    const shipping = req.body?.shipping;
-    if (!shipping || !/^\d{8}$/.test(String(shipping.postal_code || '')) || !String(shipping.service_id || '')) {
-      return res.status(400).json({ error: 'Selecione uma opção de frete válida antes de pagar.' });
+    // Define entrega ou retirada. Na retirada, nenhum frete é incluído no pagamento.
+    const fulfillment = req.body?.fulfillment;
+    const fulfillmentType = fulfillment?.type;
+    if (fulfillmentType === 'pickup') {
+      // Retirada na loja física: sem cobrança de frete.
+    } else if (fulfillmentType === 'delivery') {
+      // Recalcula no servidor o frete selecionado para impedir alteração do preço no navegador.
+      const shipping = req.body?.shipping;
+      if (!shipping || !/^\\d{8}$/.test(String(shipping.postal_code || '')) || !String(shipping.service_id || '')) {
+        return res.status(400).json({ error: 'Selecione uma opção de frete válida antes de pagar.' });
+      }
+      if (items.length !== 1 || items[0].id !== '1') {
+        return res.status(400).json({ error: 'O frete automático está disponível somente para o Shape A.L Classic enviado sozinho.' });
+      }
+      const shippingToken = await getMelhorEnvioAccessToken();
+      const shippingResponse = await fetch('https://melhorenvio.com.br/api/v2/me/shipment/calculate', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + shippingToken,
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          'User-Agent': 'A.L Skateboard (alskateboard@outlook.com)'
+        },
+        body: JSON.stringify({
+          from: { postal_code: '08255000' },
+          to: { postal_code: String(shipping.postal_code) },
+          products: [{
+            id: '1', width: 25, height: 10, length: 85, weight: 2,
+            insurance_value: Number(items[0].unit_price),
+            quantity: Number(items[0].quantity)
+          }],
+          options: { receipt: false, own_hand: false }
+        })
+      });
+      const shippingQuotes = await shippingResponse.json();
+      if (!shippingResponse.ok || !Array.isArray(shippingQuotes)) {
+        console.error('Falha ao validar frete no checkout:', shippingQuotes);
+        return res.status(502).json({ error: 'Não foi possível confirmar o frete. Calcule novamente.' });
+      }
+      const chosenShipping = shippingQuotes.find(option =>
+        !option.error && String(option.id) === String(shipping.service_id)
+      );
+      if (!chosenShipping) {
+        return res.status(400).json({ error: 'A opção de frete não está mais disponível. Calcule novamente.' });
+      }
+      const shippingPrice = Number(chosenShipping.custom_price ?? chosenShipping.price);
+      if (!Number.isFinite(shippingPrice) || shippingPrice < 0) {
+        return res.status(502).json({ error: 'O Melhor Envio retornou um preço de frete inválido.' });
+      }
+      items.push({
+        id: 'shipping-' + String(chosenShipping.id),
+        title: 'Frete - ' + String(chosenShipping.company?.name || chosenShipping.company || '') + ' ' + String(chosenShipping.name || ''),
+        quantity: 1,
+        currency_id: 'BRL',
+        unit_price: Number(shippingPrice.toFixed(2))
+      });
+    } else {
+      return res.status(400).json({ error: 'Escolha receber em casa ou retirar na loja.' });
     }
-    if (items.length !== 1 || items[0].id !== '1') {
-      return res.status(400).json({ error: 'O frete automático está disponível somente para o Shape A.L Classic enviado sozinho.' });
-    }
-    const shippingToken = await getMelhorEnvioAccessToken();
-    const shippingResponse = await fetch('https://melhorenvio.com.br/api/v2/me/shipment/calculate', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + shippingToken,
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'User-Agent': 'A.L Skateboard (alskateboard@outlook.com)'
-      },
-      body: JSON.stringify({
-        from: { postal_code: '08255000' },
-        to: { postal_code: String(shipping.postal_code) },
-        products: [{
-          id: '1', width: 25, height: 10, length: 85, weight: 2,
-          insurance_value: Number(items[0].unit_price),
-          quantity: Number(items[0].quantity)
-        }],
-        options: { receipt: false, own_hand: false }
-      })
-    });
-    const shippingQuotes = await shippingResponse.json();
-    if (!shippingResponse.ok || !Array.isArray(shippingQuotes)) {
-      console.error('Falha ao validar frete no checkout:', shippingQuotes);
-      return res.status(502).json({ error: 'Não foi possível confirmar o frete. Calcule novamente.' });
-    }
-    const chosenShipping = shippingQuotes.find(option =>
-      !option.error && String(option.id) === String(shipping.service_id)
-    );
-    if (!chosenShipping) {
-      return res.status(400).json({ error: 'A opção de frete não está mais disponível. Calcule novamente.' });
-    }
-    const shippingPrice = Number(chosenShipping.custom_price ?? chosenShipping.price);
-    if (!Number.isFinite(shippingPrice) || shippingPrice < 0) {
-      return res.status(502).json({ error: 'O Melhor Envio retornou um preço de frete inválido.' });
-    }
-    items.push({
-      id: 'shipping-' + String(chosenShipping.id),
-      title: 'Frete - ' + String(chosenShipping.company?.name || chosenShipping.company || '') + ' ' + String(chosenShipping.name || ''),
-      quantity: 1,
-      currency_id: 'BRL',
-      unit_price: Number(shippingPrice.toFixed(2))
-    });
 
     const total = items.reduce(
       (sum, item) => sum + item.unit_price * item.quantity, 0
