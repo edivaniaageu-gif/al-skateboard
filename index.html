@@ -51,7 +51,15 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
 </main>
 <footer><strong>A.L SKATEBOARD</strong><p>SKATE • STYLE • ACCESSORIES • CLOTHES</p><span>© <span id="year"></span> A.L Skateboard. Todos os direitos reservados.</span></footer>
 
-<div class="drawer-backdrop" id="cartBackdrop" onclick="if(event.target===this)closeCart()"><div class="drawer"><button class="close" onclick="closeCart()">×</button><h2>SUA SACOLA</h2><div id="cartItems"></div><div class="total"><span>Total</span><span id="cartTotal">R$ 0,00</span></div><button class="cta" style="width:100%" onclick="checkout()">FINALIZAR PEDIDO</button><p style="font-size:11px;color:#777;line-height:1.5">O pedido será encaminhado conforme as opções de contato e pagamento configuradas pela loja.</p></div></div>
+<div class="drawer-backdrop" id="cartBackdrop" onclick="if(event.target===this)closeCart()"><div class="drawer"><button class="close" onclick="closeCart()">×</button><h2>SUA SACOLA</h2><div id="cartItems"></div><div class="total"><span>Total</span><span id="cartTotal">R$ 0,00</span></div>
+<div style="margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:10px">
+ <b style="display:block;margin-bottom:8px">CALCULAR FRETE</b>
+ <label for="shippingCep" style="display:block;font-size:12px;margin-bottom:5px">CEP de entrega</label>
+ <input id="shippingCep" inputmode="numeric" maxlength="9" placeholder="00000-000" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:7px">
+ <button type="button" class="pill" style="width:100%;margin-top:8px" onclick="calculateShipping()">CALCULAR FRETE</button>
+ <div id="shippingResult" aria-live="polite" style="font-size:13px;margin-top:10px"></div>
+ <small style="display:block;color:#777;margin-top:8px">Estimativa inicial para o Shape A.L Classic. Medidas e peso ainda são provisórios.</small>
+</div><button class="cta" style="width:100%" onclick="checkout()">FINALIZAR PEDIDO</button><p style="font-size:11px;color:#777;line-height:1.5">O pedido será encaminhado conforme as opções de contato e pagamento configuradas pela loja.</p></div></div>
 
 <div class="modal-backdrop" id="adminBackdrop" onclick="if(event.target===this)closeAdmin()"><div class="modal"><button class="close" onclick="closeAdmin()">×</button><div class="eyebrow">PAINEL DE EDIÇÃO</div><h2>GERENCIAR A LOJA</h2><div class="note"><b>Prévia editável:</b> alterações ficam salvas neste navegador. Para uma loja publicada com acesso protegido, estoque compartilhado e pagamentos online reais, será necessário conectar hospedagem, banco de dados e integração segura de pagamento.</div>
  <h3>Adicionar / editar produto</h3><div class="admin-grid">
@@ -92,6 +100,44 @@ function addCart(id){let item=cart.find(x=>x.id===id);if(item)item.qty++;else ca
 function renderCart(){let count=cart.reduce((s,x)=>s+x.qty,0);document.getElementById("cartCount").textContent=count;let items=cart.map(x=>({...x,product:products.find(p=>p.id===x.id)})).filter(x=>x.product);document.getElementById("cartItems").innerHTML=items.length?items.map(x=>`<div class="cart-row"><div><b>${esc(x.product.name)}</b><small>${money(x.product.price)} cada</small></div><div class="qty"><button onclick="changeQty(${x.id},-1)">−</button>${x.qty}<button onclick="changeQty(${x.id},1)">+</button></div></div>`).join(""):'<div class="empty">Sua sacola está vazia.</div>';document.getElementById("cartTotal").textContent=money(items.reduce((s,x)=>s+x.product.price*x.qty,0))}
 function changeQty(id,n){let x=cart.find(a=>a.id===id);if(x)x.qty+=n;cart=cart.filter(a=>a.qty>0);persist();renderCart()}
 function openCart(){document.getElementById("cartBackdrop").style.display="block"}function closeCart(){document.getElementById("cartBackdrop").style.display="none"}
+async function calculateShipping(){
+ const cepInput=document.getElementById('shippingCep');
+ const result=document.getElementById('shippingResult');
+ const cep=cepInput.value.replace(/\\D/g,'');
+ if(!/^\\d{8}$/.test(cep)){result.textContent='Digite um CEP válido com 8 números.';return}
+ if(!cart.length){result.textContent='Adicione o Shape A.L Classic à sacola para calcular.';return}
+ if(cart.some(item=>String(item.id)!=='1')){
+  result.textContent='Por enquanto, a cotação automática está disponível somente para o Shape A.L Classic, enviado sozinho. Deixe apenas esse produto na sacola.';
+  return;
+ }
+ const quantity=cart.reduce((sum,item)=>sum+Number(item.qty||0),0);
+ result.textContent='Consultando opções de frete...';
+ const button=document.querySelector('#cartBackdrop button[onclick="calculateShipping()"]');
+ button.disabled=true;
+ try{
+  const response=await fetch('https://al-skateboard-api.onrender.com/api/melhor-envio/cotacao',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({postal_code:cep,product_id:'1',quantity})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Não foi possível calcular o frete.');
+  if(!Array.isArray(data.quotations)||!data.quotations.length){
+   result.textContent='Nenhuma opção de frete foi retornada para este CEP.';
+   return;
+  }
+  result.innerHTML=data.quotations.map(option=>{
+   const service=esc([option.company,option.name].filter(Boolean).join(' • ')||'Transportadora');
+   const price=money(option.price);
+   const delivery=option.delivery_time?esc(option.delivery_time+' dias úteis'):'Prazo não informado';
+   return '<div style="padding:9px 0;border-top:1px solid var(--line)"><b>'+service+'</b><br>'+price+' <span style="color:#777">• '+delivery+'</span></div>';
+  }).join('');
+ }catch(error){
+  result.textContent=error.message||'Erro ao consultar o frete.';
+ }finally{
+  button.disabled=false;
+ }
+}
 async function checkout(){
  const items=cart.map(x=>({id:String(x.id),quantity:Number(x.qty)})).filter(x=>x.quantity>0);
  if(!items.length){alert("Sua sacola está vazia.");return}
