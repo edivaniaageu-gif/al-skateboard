@@ -20,3 +20,13 @@ alter table public.customer_photos enable row level security;
 insert into storage.buckets (id, name, public)
 values ('customer-photos', 'customer-photos', false)
 on conflict (id) do update set public = false;
+
+
+create table if not exists public.store_state (
+  id integer primary key check (id = 1),
+  products jsonb not null default '[]'::jsonb,
+  settings jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table public.store_state enable row level security;
+-- Leitura e gravação somente pela API privada do servidor (service_role).
