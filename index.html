@@ -53,10 +53,9 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
 
 <div class="drawer-backdrop" id="cartBackdrop" onclick="if(event.target===this)closeCart()"><div class="drawer"><button class="close" onclick="closeCart()">×</button><h2>SUA SACOLA</h2><div id="cartItems"></div><div class="total"><span>Total</span><span id="cartTotal">R$ 0,00</span></div>
 <div style="margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:10px">
- <b style="display:block;margin-bottom:8px">CALCULAR FRETE</b>
- <label for="shippingCep" style="display:block;font-size:12px;margin-bottom:5px">CEP de entrega</label>
+ <label for="shippingCep" style="display:block;font-size:14px;font-weight:600;margin-bottom:7px">1. DIGITE O CEP DE ENTREGA</label>
  <input id="shippingCep" inputmode="numeric" maxlength="9" placeholder="00000-000" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:7px">
- <button type="button" class="pill" style="width:100%;margin-top:8px" onclick="calculateShipping()">CALCULAR FRETE</button>
+ <button type="button" class="pill" style="width:100%;margin-top:8px" onclick="calculateShipping()">2. CALCULAR FRETE</button>
  <div id="shippingResult" aria-live="polite" style="font-size:13px;margin-top:10px"></div>
  <small style="display:block;color:#777;margin-top:8px">Estimativa inicial para o Shape A.L Classic. Medidas e peso ainda são provisórios.</small>
 </div><button class="cta" style="width:100%" onclick="checkout()">FINALIZAR PEDIDO</button><p style="font-size:11px;color:#777;line-height:1.5">O pedido será encaminhado conforme as opções de contato e pagamento configuradas pela loja.</p></div></div>
