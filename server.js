@@ -81,7 +81,7 @@ async function saveMelhorEnvioTokens(tokens) {
   }
   const expiresIn = Number(tokens.expires_in) || 30 * 24 * 60 * 60;
   const response = await fetch(
-    supabaseUrl.replace(/\\/$/, '') + '/rest/v1/melhor_envio_tokens?on_conflict=id',
+    supabaseUrl.replace(/\/$/, '')
     {
       method: 'POST',
       headers: {
