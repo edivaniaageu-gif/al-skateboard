@@ -147,7 +147,7 @@ function selectShipping(button){
  button.style.border='2px solid #10152f';button.style.background='#f0f1f6';
  const note=button.querySelector('small');if(note)note.textContent='FRETE SELECIONADO';
  selectedShipping={
-  postal_code:document.getElementById('shippingCep').value.replace(/\\D/g,''),
+  postal_code:document.getElementById('shippingCep').value.replace(/\D/g,''),
   service_id:button.dataset.serviceId,
   service_name:button.dataset.serviceName
  };
