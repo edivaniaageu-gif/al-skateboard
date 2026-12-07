@@ -103,8 +103,8 @@ function openCart(){document.getElementById("cartBackdrop").style.display="block
 async function calculateShipping(){
  const cepInput=document.getElementById('shippingCep');
  const result=document.getElementById('shippingResult');
- const cep=cepInput.value.replace(/\\D/g,'');
- if(!/^\\d{8}$/.test(cep)){result.textContent='Digite um CEP válido com 8 números.';return}
+ const cep=cepInput.value.replace(/\D/g,'');
+ if(!/^\d{8}$/.test(cep)){result.textContent='Digite um CEP válido com 8 números.';return}
  if(!cart.length){result.textContent='Adicione o Shape A.L Classic à sacola para calcular.';return}
  if(cart.some(item=>String(item.id)!=='1')){
   result.textContent='Por enquanto, a cotação automática está disponível somente para o Shape A.L Classic, enviado sozinho. Deixe apenas esse produto na sacola.';
