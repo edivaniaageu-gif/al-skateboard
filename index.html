@@ -319,7 +319,7 @@ function galleryAdminLogout(){
  document.getElementById('galleryAdminStatus').textContent='';
  document.getElementById('adminBackdrop').style.display='none';
 }
-\nfunction resetDemo(){if(confirm("Restaurar os produtos de exemplo? Isso substituirá os produtos atuais.")){products=initialProducts;cart=[];persist();render();renderAdminList()}}
+function resetDemo(){if(confirm("Restaurar os produtos de exemplo? Isso substituirá os produtos atuais.")){products=initialProducts;cart=[];persist();render();renderAdminList()}}
 document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";
 document.getElementById("year").textContent=new Date().getFullYear();render();loadPublicGallery();
 if(new URLSearchParams(window.location.search).get("admin")==="1"){const adminAccess=document.createElement("button");adminAccess.textContent="ACESSO ADMINISTRATIVO";adminAccess.style.cssText="position:fixed;right:14px;bottom:14px;z-index:1000;background:#e3311d;color:white;border:0;border-radius:24px;padding:13px 18px;font-weight:bold;box-shadow:0 3px 12px #0005";adminAccess.onclick=()=>{adminAccess.remove();openAdmin();};document.body.appendChild(adminAccess);}
