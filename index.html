@@ -144,8 +144,8 @@ async function loadStoreFromServer(){
   const response=await fetch('https://al-skateboard-api.onrender.com/api/store',{cache:'no-store'});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Falha ao carregar a loja.');
-  if(Array.isArray(data.products)&&data.products.length)products=data.products;
-  if(data.settings&&typeof data.settings==='object')settings=data.settings;
+  if(data.initialized&&Array.isArray(data.products)&&data.products.length)products=data.products;
+  if(data.initialized&&data.settings&&typeof data.settings==='object')settings=data.settings;
   localStorage.setItem("al_products",JSON.stringify(products));
   localStorage.setItem("al_settings",JSON.stringify(settings));
   document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";
