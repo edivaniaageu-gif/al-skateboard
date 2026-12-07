@@ -88,6 +88,7 @@ let products=JSON.parse(localStorage.getItem("al_products")||"null")||initialPro
 let cart=JSON.parse(localStorage.getItem("al_cart")||"[]");
 let settings=JSON.parse(localStorage.getItem("al_settings")||'{"whats":"","mp":"","announcement":"A rua é nossa passarela • Skate & Streetwear"}');
 let activeCategory="Todos", editingId=null, pendingImage="";
+let selectedShipping=null;
 const money=n=>Number(n).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 function persist(){localStorage.setItem("al_products",JSON.stringify(products));localStorage.setItem("al_cart",JSON.stringify(cart));}
 function renderFilters(){let cats=["Todos",...new Set(products.map(p=>p.category))];document.getElementById("filters").innerHTML=cats.map(c=>`<button class="filter ${activeCategory===c?'active':''}" onclick="setCategory('${c.replace(/'/g,"\\'")}')">${c}</button>`).join("")}
@@ -125,11 +126,12 @@ async function calculateShipping(){
    result.textContent='Nenhuma opção de frete foi retornada para este CEP.';
    return;
   }
+  selectedShipping=null;
   result.innerHTML=data.quotations.map(option=>{
    const service=esc([option.company,option.name].filter(Boolean).join(' • ')||'Transportadora');
    const price=money(option.price);
    const delivery=option.delivery_time?esc(option.delivery_time+' dias úteis'):'Prazo não informado';
-   return '<div style="padding:9px 0;border-top:1px solid var(--line)"><b>'+service+'</b><br>'+price+' <span style="color:#777">• '+delivery+'</span></div>';
+   return '<button type="button" class="shipping-option" data-service-id="'+esc(option.id)+'" data-service-name="'+service+'" data-price="'+Number(option.price)+'" style="display:block;width:100%;text-align:left;padding:12px;margin:8px 0;border:1px solid #bbb;border-radius:8px;background:#fff;color:#171717" onclick="selectShipping(this)"><b>'+service+'</b><br>'+price+' <span style="color:#777">• '+delivery+'</span><br><small>TOQUE PARA SELECIONAR</small></button>';
   }).join('');
  }catch(error){
   result.textContent=error.message||'Erro ao consultar o frete.';
@@ -137,13 +139,27 @@ async function calculateShipping(){
   button.disabled=false;
  }
 }
+function selectShipping(button){
+ document.querySelectorAll('#shippingResult .shipping-option').forEach(option=>{
+  option.style.border='1px solid #bbb';option.style.background='#fff';
+  const note=option.querySelector('small');if(note)note.textContent='TOQUE PARA SELECIONAR';
+ });
+ button.style.border='2px solid #10152f';button.style.background='#f0f1f6';
+ const note=button.querySelector('small');if(note)note.textContent='FRETE SELECIONADO';
+ selectedShipping={
+  postal_code:document.getElementById('shippingCep').value.replace(/\\D/g,''),
+  service_id:button.dataset.serviceId,
+  service_name:button.dataset.serviceName
+ };
+}
 async function checkout(){
  const items=cart.map(x=>({id:String(x.id),quantity:Number(x.qty)})).filter(x=>x.quantity>0);
  if(!items.length){alert("Sua sacola está vazia.");return}
+ if(!selectedShipping){alert("Selecione uma opção de frete antes de finalizar o pedido.");return}
  const btn=document.querySelector('#cartBackdrop .cta');
  const oldText=btn.textContent;btn.disabled=true;btn.textContent='CONECTANDO AO MERCADO PAGO...';
  try{
-  const response=await fetch('https://al-skateboard-api.onrender.com/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items})});
+  const response=await fetch('https://al-skateboard-api.onrender.com/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items,shipping:selectedShipping})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Não foi possível iniciar o pagamento.');
   if(!data.checkout_url)throw new Error('O Mercado Pago não retornou o endereço de pagamento.');
