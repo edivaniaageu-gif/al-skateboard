@@ -323,5 +323,6 @@ function galleryAdminLogout(){
 function resetDemo(){if(confirm("Restaurar os produtos de exemplo? Isso substituirá os produtos atuais.")){products=initialProducts;cart=[];persist();render();renderAdminList()}}
 document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";
 document.getElementById("year").textContent=new Date().getFullYear();render();loadPublicGallery();
+if(new URLSearchParams(window.location.search).get("admin")==="1")openAdmin();
 </script>
 </body></html>
