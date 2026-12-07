@@ -24,14 +24,6 @@ app.use((req, res, next) => {
   }
   next();
 });
-      metodo: req.method,
-      caminho: req.originalUrl,
-      origem: req.headers.origin || 'não informada',
-      horario: new Date().toISOString()
-    });
-  }
-  next();
-});
 
 const allowedOrigin = 'https://edivaniaageu-gif.github.io';
 
