@@ -128,6 +128,31 @@ let selectedShipping=null;
 let fulfillmentType="delivery";
 const money=n=>Number(n).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 function persist(){localStorage.setItem("al_products",JSON.stringify(products));localStorage.setItem("al_cart",JSON.stringify(cart));}
+async function saveStoreToServer(){
+ const response=await fetch('https://al-skateboard-api.onrender.com/api/store',{
+  method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+galleryAdminToken},
+  body:JSON.stringify({products,settings})
+ });
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.error||'Não foi possível publicar as alterações.');
+ localStorage.setItem("al_products",JSON.stringify(products));
+ localStorage.setItem("al_settings",JSON.stringify(settings));
+ return data;
+}
+async function loadStoreFromServer(){
+ try{
+  const response=await fetch('https://al-skateboard-api.onrender.com/api/store',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Falha ao carregar a loja.');
+  if(Array.isArray(data.products)&&data.products.length)products=data.products;
+  if(data.settings&&typeof data.settings==='object')settings=data.settings;
+  localStorage.setItem("al_products",JSON.stringify(products));
+  localStorage.setItem("al_settings",JSON.stringify(settings));
+  document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";
+  render();
+  if(document.getElementById("adminBackdrop").style.display==="flex")loadAdmin();
+ }catch(error){console.warn('Dados compartilhados da loja ainda não carregados:',error.message);}
+}
 function renderFilters(){let cats=["Todos",...new Set(products.map(p=>p.category))];document.getElementById("filters").innerHTML=cats.map(c=>`<button class="filter ${activeCategory===c?'active':''}" onclick="setCategory('${c.replace(/'/g,"\\'")}')">${c}</button>`).join("")}
 function setCategory(c){activeCategory=c;render()}
 function renderProducts(){let list=products.filter(p=>activeCategory==="Todos"||p.category===activeCategory);document.getElementById("productGrid").innerHTML=list.length?list.map(p=>`<article class="product"><div class="product-art">${p.image?`<img src="${p.image}" alt="${esc(p.name)}">`:`<div class="art-placeholder">${p.emoji||"🛹"}</div>`}</div><div class="product-info"><div class="tag">${esc(p.category)}</div><h3>${esc(p.name)}</h3><div class="desc">${esc(p.desc||"")}</div><div class="price">${money(p.price)}</div><button class="add" onclick="addCart(${p.id})">ADICIONAR À SACOLA +</button></div></article>`).join(""):'<div class="empty">Nenhum produto nesta categoria.</div>'}
@@ -230,9 +255,9 @@ function loadAdmin(){document.getElementById("shopWhats").value=settings.whats||
 function renderAdminList(){document.getElementById("adminProducts").innerHTML="<h3>Produtos cadastrados</h3>"+products.map(p=>`<div class="admin-row"><span><b>${esc(p.name)}</b><br><small>${money(p.price)} • ${esc(p.category)}</small></span><span><button onclick="editProduct(${p.id})">EDITAR</button> <button onclick="deleteProduct(${p.id})">EXCLUIR</button></span></div>`).join("")}
 function editProduct(id){let p=products.find(x=>x.id===id);if(!p)return;editingId=id;document.getElementById("pName").value=p.name;document.getElementById("pCategory").value=p.category;document.getElementById("pPrice").value=p.price;document.getElementById("pDesc").value=p.desc||"";pendingImage=p.image||"";document.querySelector("#pName").scrollIntoView({behavior:"smooth",block:"center"})}
 document.getElementById("pImage").addEventListener("change",e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>pendingImage=r.result;r.readAsDataURL(f)});
-function saveProduct(){let name=document.getElementById("pName").value.trim(),price=Number(document.getElementById("pPrice").value);if(!name||!price||price<0){alert("Informe nome e preço válido.");return}let data={id:editingId||Date.now(),name,category:document.getElementById("pCategory").value,price,desc:document.getElementById("pDesc").value.trim(),image:pendingImage,emoji:"🛹"};if(editingId)products=products.map(p=>p.id===editingId?data:p);else products.push(data);editingId=null;pendingImage="";document.getElementById("pName").value="";document.getElementById("pPrice").value="";document.getElementById("pDesc").value="";document.getElementById("pImage").value="";persist();render();renderAdminList()}
-function deleteProduct(id){if(confirm("Excluir este produto?")){products=products.filter(p=>p.id!==id);cart=cart.filter(x=>x.id!==id);persist();render();renderAdminList()}}
-function saveSettings(){settings={whats:document.getElementById("shopWhats").value.trim(),mp:document.getElementById("mpLink").value.trim(),announcement:document.getElementById("shopAnnouncement").value.trim()};localStorage.setItem("al_settings",JSON.stringify(settings));document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";alert("Configurações salvas neste navegador.");}
+async function saveProduct(){let name=document.getElementById("pName").value.trim(),price=Number(document.getElementById("pPrice").value);if(!name||!price||price<=0){alert("Informe nome e preço válido.");return}let data={id:editingId||Date.now(),name,category:document.getElementById("pCategory").value,price,desc:document.getElementById("pDesc").value.trim(),image:pendingImage,emoji:"🛹"};let previous=products.slice();if(editingId)products=products.map(p=>p.id===editingId?data:p);else products.push(data);try{await saveStoreToServer();editingId=null;pendingImage="";document.getElementById("pName").value="";document.getElementById("pPrice").value="";document.getElementById("pDesc").value="";document.getElementById("pImage").value="";render();renderAdminList();alert("Produto publicado para todos os clientes!");}catch(e){products=previous;alert(e.message);}}
+async function deleteProduct(id){if(confirm("Excluir este produto da loja para todos os clientes?")){let previous=products.slice();products=products.filter(p=>p.id!==id);try{await saveStoreToServer();cart=cart.filter(x=>x.id!==id);persist();render();renderAdminList();alert("Produto removido da loja publicada.");}catch(e){products=previous;alert(e.message);}}}
+async function saveSettings(){let previous={...settings};settings={whats:document.getElementById("shopWhats").value.trim(),mp:document.getElementById("mpLink").value.trim(),announcement:document.getElementById("shopAnnouncement").value.trim()};try{await saveStoreToServer();document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";alert("Configurações publicadas para todos os clientes!");}catch(e){settings=previous;alert(e.message);}}
 const GALLERY_API='https://al-skateboard-api.onrender.com/api/gallery';
 let galleryAdminToken='';
 async function loadPublicGallery(){
@@ -319,9 +344,9 @@ function galleryAdminLogout(){
  document.getElementById('galleryAdminStatus').textContent='';
  document.getElementById('adminBackdrop').style.display='none';
 }
-function resetDemo(){if(confirm("Restaurar os produtos de exemplo? Isso substituirá os produtos atuais.")){products=initialProducts;cart=[];persist();render();renderAdminList()}}
+async function resetDemo(){if(confirm("Restaurar os produtos de exemplo para todos os clientes? Isso substituirá os produtos atuais.")){let previous=products.slice();products=initialProducts.map(p=>({...p}));try{await saveStoreToServer();cart=[];persist();render();renderAdminList();alert("Produtos de exemplo publicados.");}catch(e){products=previous;alert(e.message);}}}
 document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";
-document.getElementById("year").textContent=new Date().getFullYear();render();loadPublicGallery();
+document.getElementById("year").textContent=new Date().getFullYear();render();loadStoreFromServer();loadPublicGallery();
 if(new URLSearchParams(window.location.search).get("admin")==="1"){const adminAccess=document.createElement("button");adminAccess.textContent="ACESSO ADMINISTRATIVO";adminAccess.style.cssText="position:fixed;right:14px;bottom:14px;z-index:1000;background:#e3311d;color:white;border:0;border-radius:24px;padding:13px 18px;font-weight:bold;box-shadow:0 3px 12px #0005";adminAccess.onclick=()=>{adminAccess.remove();openAdmin();};document.body.appendChild(adminAccess);}
 </script>
 </body></html>
