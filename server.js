@@ -14,6 +14,21 @@ app.use((req, res, next) => {
       origem: req.headers.origin || 'não informada',
       horario: new Date().toISOString()
     });
+
+    res.on('finish', () => {
+      console.log('RESPOSTA DO WEBHOOK:', {
+        status: res.statusCode,
+        horario: new Date().toISOString()
+      });
+    });
+  }
+  next();
+});
+      metodo: req.method,
+      caminho: req.originalUrl,
+      origem: req.headers.origin || 'não informada',
+      horario: new Date().toISOString()
+    });
   }
   next();
 });
