@@ -1,6 +1,6 @@
 
 const express = require('express');
-const { randomUUID, createHmac, timingSafeEqual } = require('crypto');
+const { randomUUID, randomBytes, createHmac, timingSafeEqual } = require('crypto');
 const catalog = require('./catalog.json');
 
 const app = express();
@@ -41,6 +41,117 @@ app.use((req, res, next) => {
 
 app.get('/', (_req, res) => {
   res.send('A.L Skateboard API online.');
+});
+
+
+// Integração Melhor Envio — OAuth 2.0
+const ME_CALLBACK_URL = 'https://al-skateboard-api.onrender.com/api/melhor-envio/callback';
+
+function createOAuthState() {
+  const timestamp = String(Date.now());
+  const nonce = randomBytes(24).toString('hex');
+  const payload = timestamp + '.' + nonce;
+  const signature = createHmac('sha256', process.env.MELHOR_ENVIO_CLIENT_SECRET)
+    .update(payload)
+    .digest('hex');
+  return payload + '.' + signature;
+}
+
+function isValidOAuthState(state) {
+  if (typeof state !== 'string') return false;
+  const parts = state.split('.');
+  if (parts.length !== 3) return false;
+  const [timestamp, nonce, signature] = parts;
+  if (!/^\\d+$/.test(timestamp) || !/^[a-f0-9]{48}$/.test(nonce) ||
+      !/^[a-f0-9]{64}$/.test(signature)) return false;
+  if (Date.now() - Number(timestamp) > 10 * 60 * 1000 ||
+      Number(timestamp) > Date.now() + 60 * 1000) return false;
+  const expected = createHmac('sha256', process.env.MELHOR_ENVIO_CLIENT_SECRET)
+    .update(timestamp + '.' + nonce)
+    .digest();
+  const received = Buffer.from(signature, 'hex');
+  return received.length === expected.length && timingSafeEqual(received, expected);
+}
+
+async function saveMelhorEnvioTokens(tokens) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) {
+    throw new Error('Supabase não configurado no servidor.');
+  }
+  const expiresIn = Number(tokens.expires_in) || 30 * 24 * 60 * 60;
+  const response = await fetch(
+    supabaseUrl.replace(/\\/$/, '') + '/rest/v1/melhor_envio_tokens?on_conflict=id',
+    {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: 'Bearer ' + serviceKey,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify({
+        id: 1,
+        access_token: tokens.access_token,
+        refresh_token: tokens.refresh_token,
+        expires_at: new Date(Date.now() + expiresIn * 1000).toISOString()
+      })
+    }
+  );
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error('Erro ao salvar tokens Melhor Envio:', response.status, detail);
+    throw new Error('Não foi possível salvar os tokens no Supabase.');
+  }
+}
+
+app.get('/api/melhor-envio/autorizar', (req, res) => {
+  const clientId = process.env.MELHOR_ENVIO_CLIENT_ID;
+  const clientSecret = process.env.MELHOR_ENVIO_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    return res.status(503).send('Configuração do Melhor Envio incompleta no servidor.');
+  }
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: ME_CALLBACK_URL,
+    response_type: 'code',
+    state: createOAuthState(),
+    scope: 'shipping-calculate'
+  });
+  return res.redirect('https://melhorenvio.com.br/oauth/authorize?' + params.toString());
+});
+
+app.get('/api/melhor-envio/callback', async (req, res) => {
+  const { code, state, error } = req.query;
+  if (error) return res.status(400).send('Autorização do Melhor Envio não concluída.');
+  if (typeof code !== 'string' || !isValidOAuthState(state)) {
+    return res.status(400).send('Retorno de autorização inválido ou expirado. Tente novamente.');
+  }
+
+  try {
+    const tokenResponse = await fetch('https://melhorenvio.com.br/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: process.env.MELHOR_ENVIO_CLIENT_ID,
+        client_secret: process.env.MELHOR_ENVIO_CLIENT_SECRET,
+        redirect_uri: ME_CALLBACK_URL,
+        code
+      })
+    });
+    const tokens = await tokenResponse.json();
+    if (!tokenResponse.ok || !tokens.access_token || !tokens.refresh_token) {
+      console.error('Falha na troca do código OAuth Melhor Envio:', tokenResponse.status);
+      return res.status(502).send('Não foi possível concluir a autorização do Melhor Envio.');
+    }
+
+    await saveMelhorEnvioTokens(tokens);
+    return res.status(200).send('Melhor Envio conectado e tokens salvos com segurança. Você já pode fechar esta página.');
+  } catch (err) {
+    console.error('Erro na integração Melhor Envio:', err.message);
+    return res.status(500).send('Não foi possível concluir a integração. Verifique os logs do servidor.');
+  }
 });
 
 // Criação do checkout
