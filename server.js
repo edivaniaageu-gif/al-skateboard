@@ -5,7 +5,7 @@ const { randomUUID, randomBytes, createHmac, timingSafeEqual } = require('crypto
 const catalog = require('./catalog.json');
 
 const app = express();
-app.use(express.json({ limit: '32kb' }));
+app.use(express.json({ limit: '8mb' }));
 
 app.use((req, res, next) => {
   if (req.path === '/api/webhook') {
@@ -43,6 +43,23 @@ app.use((req, res, next) => {
 app.get('/', (_req, res) => {
   res.send('A.L Skateboard API online.');
 });
+
+// Estado publicado da loja, compartilhado por todos os visitantes.
+const defaultStoreProducts = catalog.products.map(p => ({
+  id: Number(p.id), name: p.title, category: 'Skate', price: Number(p.unit_price),
+  desc: '', emoji: '🛹', image: ''
+}));
+async function readPublishedStore() {
+  const url=process.env.SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return {products:defaultStoreProducts,settings:{whats:'',mp:'',announcement:'A rua é nossa passarela • Skate & Streetwear'}};
+  const response=await fetch(url.replace(/\/$/,'')+'/rest/v1/store_state?id=eq.1&select=products,settings',{
+    headers:{apikey:key,Authorization:'Bearer '+key,Accept:'application/json'}
+  });
+  if (!response.ok) throw new Error('Não foi possível consultar os dados publicados da loja.');
+  const rows=await response.json(), row=rows[0];
+  return row ? {products:Array.isArray(row.products)?row.products:defaultStoreProducts,settings:row.settings||{}} :
+    {products:defaultStoreProducts,settings:{whats:'',mp:'',announcement:'A rua é nossa passarela • Skate & Streetwear'}};
+}
 
 
 // Integração Melhor Envio — OAuth 2.0
@@ -299,7 +316,10 @@ app.post('/api/create-order', async (req, res) => {
     for (const entry of entries) {
       const id = String(entry.id || '');
       const quantity = Number(entry.quantity);
-      const product = catalog.products.find(p => p.id === id && p.active);
+      const publishedStore = await readPublishedStore();
+      const product = publishedStore.products.find(p => String(p.id) === id && Number(p.price) > 0)
+        ? {id, title:publishedStore.products.find(p => String(p.id) === id).name, unit_price:Number(publishedStore.products.find(p => String(p.id) === id).price), active:true}
+        : null;
 
       if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
         return res.status(400).json({
@@ -584,6 +604,39 @@ function galleryAdmin(req,res,next) {
     next();
   } catch (_) { return res.status(401).json({error:'Acesso administrativo não autorizado.'}); }
 }
+
+app.get('/api/store', async (_req,res) => {
+  try { res.setHeader('Cache-Control','no-store'); res.json(await readPublishedStore()); }
+  catch(error) { console.error('Loja publicada:',error.message); res.status(503).json({error:'Não foi possível carregar a loja.'}); }
+});
+app.put('/api/store', galleryAdmin, async (req,res) => {
+  try {
+    const products=Array.isArray(req.body?.products)?req.body.products:null;
+    const settings=req.body?.settings && typeof req.body.settings==='object'?req.body.settings:null;
+    if(!products || products.length>100 || !settings) return res.status(400).json({error:'Dados da loja inválidos.'});
+    const clean=products.map(p=>({
+      id:Number(p.id), name:String(p.name||'').trim().slice(0,100),
+      category:String(p.category||'Outros').trim().slice(0,50),
+      price:Number(p.price), desc:String(p.desc||'').slice(0,500),
+      emoji:String(p.emoji||'🛹').slice(0,8), image:String(p.image||'')
+    }));
+    if(clean.some(p=>!Number.isFinite(p.id)||!p.name||!Number.isFinite(p.price)||p.price<=0||p.image.length>6500000))
+      return res.status(400).json({error:'Confira os nomes, preços e imagens dos produtos.'});
+    const safeSettings={
+      whats:String(settings.whats||'').slice(0,30),
+      mp:String(settings.mp||'').slice(0,500),
+      announcement:String(settings.announcement||'').slice(0,180)
+    };
+    const {url}=galleryConfig();
+    const response=await fetch(url+'/rest/v1/store_state?on_conflict=id',{
+      method:'POST',
+      headers:galleryHeaders({'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=minimal'}),
+      body:JSON.stringify({id:1,products:clean,settings:safeSettings,updated_at:new Date().toISOString()})
+    });
+    if(!response.ok){const detail=await response.text();console.error('Salvar loja Supabase:',response.status,detail);throw new Error('Banco da loja ainda não está preparado.');}
+    res.json({message:'Alterações publicadas para todos os clientes.'});
+  } catch(error) { console.error('Salvar loja:',error.message); res.status(503).json({error:error.message||'Não foi possível publicar as alterações.'}); }
+});
 
 app.get('/api/gallery', async (_req,res) => {
   try {
