@@ -6,6 +6,18 @@ const catalog = require('./catalog.json');
 const app = express();
 app.use(express.json({ limit: '32kb' }));
 
+app.use((req, res, next) => {
+  if (req.path === '/api/webhook') {
+    console.log('ACESSO AO WEBHOOK:', {
+      metodo: req.method,
+      caminho: req.originalUrl,
+      origem: req.headers.origin || 'não informada',
+      horario: new Date().toISOString()
+    });
+  }
+  next();
+});
+
 const allowedOrigin = 'https://edivaniaageu-gif.github.io';
 
 app.use((req, res, next) => {
