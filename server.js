@@ -45,9 +45,9 @@ app.get('/', (_req, res) => {
 });
 
 // Estado publicado da loja, compartilhado por todos os visitantes.
-const defaultStoreProducts = catalog.products.map(p => ({
-  id: Number(p.id), name: p.title, category: 'Skate', price: Number(p.unit_price),
-  desc: '', emoji: '🛹', image: ''
+const defaultStoreProducts = catalog.products.map((p,i) => ({
+  id: Number(p.id), name: p.title, category: ['Skate','Roupas','Bonés','Acessórios'][i]||'Outros', price: Number(p.unit_price),
+  desc: '', emoji: ['🛹','👕','🧢','⚙️'][i]||'🛹', image: ''
 }));
 async function readPublishedStore() {
   const url=process.env.SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -57,8 +57,8 @@ async function readPublishedStore() {
   });
   if (!response.ok) throw new Error('Não foi possível consultar os dados publicados da loja.');
   const rows=await response.json(), row=rows[0];
-  return row ? {products:Array.isArray(row.products)?row.products:defaultStoreProducts,settings:row.settings||{}} :
-    {products:defaultStoreProducts,settings:{whats:'',mp:'',announcement:'A rua é nossa passarela • Skate & Streetwear'}};
+  return row ? {products:Array.isArray(row.products)?row.products:defaultStoreProducts,settings:row.settings||{},initialized:true} :
+    {products:defaultStoreProducts,settings:{whats:'',mp:'',announcement:'A rua é nossa passarela • Skate & Streetwear'},initialized:false};
 }
 
 
