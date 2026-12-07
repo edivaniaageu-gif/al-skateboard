@@ -62,7 +62,7 @@ function isValidOAuthState(state) {
   const parts = state.split('.');
   if (parts.length !== 3) return false;
   const [timestamp, nonce, signature] = parts;
-  if (!/^\\d+$/.test(timestamp) || !/^[a-f0-9]{48}$/.test(nonce) ||
+  if (!/^\d+$/.test(timestamp) || !/^[a-f0-9]{48}$/.test(nonce) ||
       !/^[a-f0-9]{64}$/.test(signature)) return false;
   if (Date.now() - Number(timestamp) > 10 * 60 * 1000 ||
       Number(timestamp) > Date.now() + 60 * 1000) return false;
