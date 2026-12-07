@@ -154,6 +154,127 @@ app.get('/api/melhor-envio/callback', async (req, res) => {
   }
 });
 
+// Consulta e renovação dos tokens do Melhor Envio
+async function getMelhorEnvioAccessToken() {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) throw new Error('Supabase não configurado.');
+
+  const base = supabaseUrl.replace(/\/$/, '');
+  const headers = {
+    apikey: serviceKey,
+    Authorization: 'Bearer ' + serviceKey,
+    Accept: 'application/json'
+  };
+  const storedResponse = await fetch(
+    base + '/rest/v1/melhor_envio_tokens?id=eq.1&select=access_token,refresh_token,expires_at',
+    { headers }
+  );
+  if (!storedResponse.ok) throw new Error('Não foi possível consultar a conexão do Melhor Envio.');
+  const rows = await storedResponse.json();
+  const stored = rows[0];
+  if (!stored?.access_token || !stored?.refresh_token) {
+    throw new Error('Melhor Envio ainda não está conectado. Autorize novamente a integração.');
+  }
+
+  if (stored.expires_at && Date.now() < new Date(stored.expires_at).getTime() - 5 * 60 * 1000) {
+    return stored.access_token;
+  }
+
+  const refreshResponse = await fetch('https://melhorenvio.com.br/oauth/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+    body: new URLSearchParams({
+      grant_type: 'refresh_token',
+      client_id: process.env.MELHOR_ENVIO_CLIENT_ID,
+      client_secret: process.env.MELHOR_ENVIO_CLIENT_SECRET,
+      refresh_token: stored.refresh_token
+    })
+  });
+  const refreshed = await refreshResponse.json();
+  if (!refreshResponse.ok || !refreshed.access_token || !refreshed.refresh_token) {
+    console.error('Falha ao renovar token Melhor Envio:', refreshResponse.status);
+    throw new Error('A conexão do Melhor Envio expirou. É necessário autorizar novamente.');
+  }
+  await saveMelhorEnvioTokens(refreshed);
+  return refreshed.access_token;
+}
+
+// Cotação de frete — somente consulta, não compra nem gera etiqueta
+app.post('/api/melhor-envio/cotacao', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const postalCode = String(req.body?.postal_code || '').replace(/\D/g, '');
+    const productId = String(req.body?.product_id || '1');
+    const quantity = Number(req.body?.quantity || 1);
+    if (!/^\d{8}$/.test(postalCode)) {
+      return res.status(400).json({ error: 'Informe um CEP de destino válido com 8 números.' });
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
+      return res.status(400).json({ error: 'Quantidade inválida.' });
+    }
+    const product = catalog.products.find(p => p.id === productId && p.active);
+    if (!product) return res.status(400).json({ error: 'Produto inválido.' });
+
+    // Medidas provisórias do Shape A.L Classic embalado individualmente.
+    // Confirmar dimensões e peso reais da embalagem antes de usar valores comerciais.
+    const packageData = productId === '1'
+      ? { width: 25, height: 10, length: 85, weight: 2 }
+      : null;
+    if (!packageData) {
+      return res.status(400).json({ error: 'As dimensões deste produto ainda não foram cadastradas.' });
+    }
+
+    const accessToken = await getMelhorEnvioAccessToken();
+    const quoteResponse = await fetch('https://melhorenvio.com.br/api/v2/me/shipment/calculate', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + accessToken,
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'User-Agent': 'A.L Skateboard (alskateboard@outlook.com)'
+      },
+      body: JSON.stringify({
+        from: { postal_code: '08255000' },
+        to: { postal_code: postalCode },
+        products: [{
+          id: product.id,
+          ...packageData,
+          insurance_value: Number(product.unit_price),
+          quantity
+        }],
+        options: { receipt: false, own_hand: false }
+      })
+    });
+    const quoteData = await quoteResponse.json();
+    if (!quoteResponse.ok) {
+      console.error('Erro na cotação Melhor Envio:', quoteResponse.status, JSON.stringify(quoteData).slice(0, 1500));
+      return res.status(502).json({ error: 'O Melhor Envio não conseguiu calcular o frete. Verifique o CEP e as transportadoras habilitadas.' });
+    }
+
+    const quotations = Array.isArray(quoteData) ? quoteData : [];
+    return res.json({
+      origin_postal_code: '08255000',
+      destination_postal_code: postalCode,
+      estimated_package: packageData,
+      provisional_dimensions: true,
+      quotations: quotations
+        .filter(item => !item.error)
+        .map(item => ({
+          id: item.id,
+          name: item.name,
+          company: item.company?.name || item.company,
+          price: item.custom_price ?? item.price,
+          delivery_time: item.custom_delivery_time ?? item.delivery_time,
+          delivery_range: item.custom_delivery_range ?? item.delivery_range
+        }))
+    });
+  } catch (error) {
+    console.error('Erro na cotação Melhor Envio:', error.message);
+    return res.status(500).json({ error: error.message || 'Erro interno ao calcular frete.' });
+  }
+});
+
 // Criação do checkout
 app.post('/api/create-order', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
