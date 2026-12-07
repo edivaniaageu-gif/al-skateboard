@@ -1,5 +1,6 @@
 
 const express = require('express');
+const multer = require('multer');
 const { randomUUID, randomBytes, createHmac, timingSafeEqual } = require('crypto');
 const catalog = require('./catalog.json');
 
@@ -25,15 +26,15 @@ app.use((req, res, next) => {
   next();
 });
 
-const allowedOrigin = 'https://edivaniaageu-gif.github.io';
+const allowedOrigins = new Set(['https://edivaniaageu-gif.github.io', 'https://alskateboard.com.br', 'https://www.alskateboard.com.br']);
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (origin === allowedOrigin) {
-    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+  if (origin && allowedOrigins.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   next();
@@ -500,6 +501,154 @@ app.post('/api/webhook', async (req, res) => {
   } catch (error) {
     console.error('Erro no webhook:', error);
     return res.status(500).send('Erro interno.');
+  }
+});
+
+
+// Galeria de fotos — Supabase Storage privado + aprovação administrativa
+const galleryUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 }
+});
+const galleryBucket = 'customer-photos';
+
+function galleryConfig() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('Galeria ainda não configurada no servidor.');
+  return { url: url.replace(/\/$/, ''), key };
+}
+function galleryHeaders(extra = {}) {
+  const { key } = galleryConfig();
+  return { apikey: key, Authorization: 'Bearer ' + key, ...extra };
+}
+function validGalleryImage(file) {
+  const b = file.buffer;
+  return (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) ||
+    (b.length > 8 && b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) ||
+    (b.length > 12 && b.toString('ascii',0,4) === 'RIFF' && b.toString('ascii',8,12) === 'WEBP');
+}
+function galleryExt(file) {
+  const b=file.buffer;
+  if (b[0]===0xff && b[1]===0xd8) return 'jpg';
+  if (b[0]===137) return 'png';
+  return 'webp';
+}
+async function galleryDb(path, options = {}) {
+  const { url } = galleryConfig();
+  const response = await fetch(url + '/rest/v1/' + path, {
+    ...options,
+    headers: galleryHeaders({ 'Content-Type':'application/json', ...options.headers })
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error('Falha no banco da galeria: ' + body.slice(0,300));
+  return body ? JSON.parse(body) : [];
+}
+async function galleryUploadObject(file, source) {
+  const { url } = galleryConfig();
+  const objectPath = source + '/' + randomUUID() + '.' + galleryExt(file);
+  const response = await fetch(url + '/storage/v1/object/' + galleryBucket + '/' + objectPath, {
+    method:'POST',
+    headers:galleryHeaders({'Content-Type': file.mimetype, 'x-upsert':'false'}),
+    body:file.buffer
+  });
+  if (!response.ok) throw new Error('Não foi possível armazenar a foto.');
+  return objectPath;
+}
+async function gallerySignedUrl(path) {
+  const { url } = galleryConfig();
+  const response = await fetch(url + '/storage/v1/object/sign/' + galleryBucket + '/' + path, {
+    method:'POST',
+    headers:galleryHeaders({'Content-Type':'application/json'}),
+    body:JSON.stringify({expiresIn:3600})
+  });
+  if (!response.ok) throw new Error('Não foi possível preparar a foto para exibição.');
+  const data=await response.json();
+  return data.signedURL.startsWith('http') ? data.signedURL : url + data.signedURL;
+}
+function galleryToken(payload) {
+  const secret=process.env.GALLERY_ADMIN_PASSWORD;
+  return createHmac('sha256',secret).update(payload).digest('hex');
+}
+function galleryAdmin(req,res,next) {
+  try {
+    const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
+    const [expires,nonce,signature]=token.split('.');
+    const payload=expires+'.'+nonce;
+    const expected=galleryToken(payload);
+    const a=Buffer.from(signature||'');
+    const b=Buffer.from(expected);
+    if (!process.env.GALLERY_ADMIN_PASSWORD || !expires || Number(expires)<Date.now() || Number(expires)>Date.now()+13*60*60*1000 || !nonce || a.length!==b.length || !timingSafeEqual(a,b)) {
+      return res.status(401).json({error:'Acesso administrativo expirado. Entre novamente.'});
+    }
+    next();
+  } catch (_) { return res.status(401).json({error:'Acesso administrativo não autorizado.'}); }
+}
+
+app.get('/api/gallery', async (_req,res) => {
+  try {
+    const rows=await galleryDb('customer_photos?select=id,name,caption,image_path,created_at&status=eq.approved&order=created_at.desc');
+    const photos=await Promise.all(rows.map(async p=>({id:p.id,name:p.name,caption:p.caption,created_at:p.created_at,image_url:await gallerySignedUrl(p.image_path)})));
+    res.json({photos});
+  } catch(error) { console.error('Galeria pública:',error); res.status(503).json({error:'Galeria temporariamente indisponível.'}); }
+});
+
+app.post('/api/gallery/submit', galleryUpload.single('photo'), async (req,res) => {
+  let objectPath;
+  try {
+    const name=String(req.body.name||'').trim().slice(0,60);
+    const caption=String(req.body.caption||'').trim().slice(0,240);
+    if (!name || !req.file || req.body.consent!=='true') return res.status(400).json({error:'Informe seu nome, envie uma foto e autorize sua publicação.'});
+    if (!validGalleryImage(req.file)) return res.status(400).json({error:'Envie uma imagem JPG, PNG ou WebP válida.'});
+    objectPath=await galleryUploadObject(req.file,'pending');
+    await galleryDb('customer_photos',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,caption,image_path:objectPath,status:'pending',source:'customer',consent:true})});
+    res.status(201).json({message:'Foto enviada! Ela aparecerá na galeria depois da aprovação da loja.'});
+  } catch(error) {
+    if(objectPath) { try { const {url}=galleryConfig(); await fetch(url+'/storage/v1/object/'+galleryBucket+'/'+objectPath,{method:'DELETE',headers:galleryHeaders()}); } catch(_){} }
+    console.error('Envio de foto:',error); res.status(503).json({error:'Não foi possível enviar a foto agora. Tente novamente mais tarde.'});
+  }
+});
+
+app.post('/api/gallery/admin/login',(req,res)=>{
+  const configured=process.env.GALLERY_ADMIN_PASSWORD;
+  const supplied=String(req.body?.password||'');
+  if(!configured) return res.status(503).json({error:'Defina GALLERY_ADMIN_PASSWORD nas variáveis do servidor.'});
+  const a=Buffer.from(supplied), b=Buffer.from(configured);
+  if(a.length!==b.length || !timingSafeEqual(a,b)) return res.status(401).json({error:'Senha incorreta.'});
+  const expires=String(Date.now()+12*60*60*1000);
+  const nonce=randomUUID();
+  const payload=expires+'.'+nonce;
+  res.json({token:payload+'.'+galleryToken(payload)});
+});
+
+app.get('/api/gallery/admin/pending',galleryAdmin,async (_req,res)=>{
+  try {
+    const rows=await galleryDb('customer_photos?select=id,name,caption,image_path,status,source,created_at&status=eq.pending&order=created_at.asc');
+    const photos=await Promise.all(rows.map(async p=>({...p,image_url:await gallerySignedUrl(p.image_path)})));
+    res.json({photos});
+  } catch(error) { console.error('Painel da galeria:',error); res.status(503).json({error:'Não foi possível carregar as fotos.'}); }
+});
+
+app.post('/api/gallery/admin/review/:id',galleryAdmin,async (req,res)=>{
+  try {
+    if(!/^[0-9a-f-]{36}$/i.test(req.params.id) || !['approved','rejected'].includes(req.body?.status)) return res.status(400).json({error:'Solicitação inválida.'});
+    await galleryDb('customer_photos?id=eq.'+encodeURIComponent(req.params.id),{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({status:req.body.status,reviewed_at:new Date().toISOString()})});
+    res.json({message:req.body.status==='approved'?'Foto aprovada e publicada.':'Foto recusada.'});
+  } catch(error) { console.error('Revisão de foto:',error); res.status(503).json({error:'Não foi possível atualizar a foto.'}); }
+});
+
+app.post('/api/gallery/admin/upload',galleryAdmin,galleryUpload.single('photo'),async (req,res)=>{
+  let objectPath;
+  try {
+    const name=String(req.body.name||'Foto da loja').trim().slice(0,60);
+    const caption=String(req.body.caption||'').trim().slice(0,240);
+    if(!req.file || !validGalleryImage(req.file)) return res.status(400).json({error:'Escolha uma imagem JPG, PNG ou WebP válida.'});
+    objectPath=await galleryUploadObject(req.file,'owner');
+    await galleryDb('customer_photos',{method:'POST',headers:{Prefer:'return=minimal'},body:JSON.stringify({name,caption,image_path:objectPath,status:'approved',source:'owner',consent:true,reviewed_at:new Date().toISOString()})});
+    res.status(201).json({message:'Foto da loja publicada na galeria.'});
+  } catch(error) {
+    if(objectPath) { try { const {url}=galleryConfig(); await fetch(url+'/storage/v1/object/'+galleryBucket+'/'+objectPath,{method:'DELETE',headers:galleryHeaders()}); } catch(_){} }
+    console.error('Foto da loja:',error); res.status(503).json({error:'Não foi possível publicar a foto.'});
   }
 });
 
