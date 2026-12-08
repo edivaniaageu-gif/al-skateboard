@@ -107,15 +107,20 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
   <div id="publishedGalleryPhotos" class="admin-products">Carregando...</div>
   <button class="pill" type="button" onclick="galleryAdminLogout()">SAIR DA GALERIA</button>
  </div>
-\n <h3>Adicionar / editar produto</h3><div class="admin-grid">
-  <div class="field"><label>Nome do produto</label><input id="pName" placeholder="Ex.: Camiseta A.L Logo"></div>
-  <div class="field"><label>Categoria</label><select id="pCategory"><option>Skate</option><option>Roupas</option><option>Bonés</option><option>Acessórios</option></select></div>
-  <div class="field"><label>Marca</label><input id="pBrand" placeholder="Ex.: A.L, Santa Cruz, Independent"></div>
-  <div class="field"><label>Logotipo da marca (opcional)</label><input id="pBrandLogo" type="file" accept="image/*"><small style="color:#777">Não é obrigatório. Você pode deixar em branco.</small></div>
-  <div class="field"><label>Preço (R$)</label><input id="pPrice" type="number" min="0" step=".01" placeholder="89.90"></div>
-  <div class="field"><label>Imagem do produto</label><input id="pImage" type="file" accept="image/*"></div>
-  <div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="pDesc" rows="2" placeholder="Descreva o produto"></textarea></div>
- </div><button class="cta" onclick="saveProduct()">SALVAR PRODUTO</button>
+\n <button class="cta" type="button" onclick="openProductForm()">CADASTRAR PRODUTO</button>
+ <div id="productEditor" style="display:none;margin-top:16px">
+  <h3 id="productEditorTitle">Cadastrar produto</h3><div class="admin-grid">
+   <div class="field"><label>Nome do produto</label><input id="pName" placeholder="Ex.: Camiseta A.L Logo"></div>
+   <div class="field"><label>Categoria</label><select id="pCategory"><option>Skate</option><option>Roupas</option><option>Bonés</option><option>Acessórios</option></select></div>
+   <div class="field"><label>Marca</label><input id="pBrand" placeholder="Ex.: A.L, Santa Cruz, Independent"></div>
+   <div class="field"><label>Logotipo da marca (opcional)</label><input id="pBrandLogo" type="file" accept="image/*"><small style="color:#777">Não é obrigatório. Você pode deixar em branco.</small></div>
+   <div class="field"><label>Preço (R$)</label><input id="pPrice" type="number" min="0" step=".01" placeholder="89.90"></div>
+   <div class="field"><label>Imagem do produto</label><input id="pImage" type="file" accept="image/*"></div>
+   <div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="pDesc" rows="2" placeholder="Descreva o produto"></textarea></div>
+  </div>
+  <button class="cta" type="button" onclick="saveProduct()">SALVAR PRODUTO</button>
+  <button class="pill" type="button" onclick="cancelProductForm()">CANCELAR</button>
+ </div>
  <div class="admin-products" id="adminProducts"></div>
  <h3 style="margin-top:25px">Dados da loja</h3><div class="admin-grid">
   <div class="field"><label>WhatsApp para pedidos (com DDD)</label><input id="shopWhats" placeholder="5511999999999"></div>
@@ -274,12 +279,15 @@ async function openAdmin(){
  }catch(e){alert(e.message||'Falha no acesso administrativo.');}
 }
 function closeAdmin(){document.getElementById("adminBackdrop").style.display="none";editingId=null;pendingImage=""}
-function loadAdmin(){document.getElementById("shopWhats").value=settings.whats||"";document.getElementById("mpLink").value=settings.mp||"";document.getElementById("shopAnnouncement").value=settings.announcement||"";renderAdminList()}
+function loadAdmin(){document.getElementById("shopWhats").value=settings.whats||"";document.getElementById("mpLink").value=settings.mp||"";document.getElementById("shopAnnouncement").value=settings.announcement||"";cancelProductForm();renderAdminList()}
+function clearProductFields(){document.getElementById("pName").value="";document.getElementById("pCategory").value="Skate";document.getElementById("pBrand").value="";document.getElementById("pPrice").value="";document.getElementById("pDesc").value="";document.getElementById("pImage").value="";document.getElementById("pBrandLogo").value="";pendingImage="";pendingBrandLogo="";}
+function openProductForm(){editingId=null;clearProductFields();document.getElementById("productEditorTitle").textContent="Cadastrar produto";document.getElementById("productEditor").style.display="block";document.getElementById("productEditor").scrollIntoView({behavior:"smooth",block:"center"});}
+function cancelProductForm(){clearProductFields();editingId=null;document.getElementById("productEditor").style.display="none";}
 function renderAdminList(){document.getElementById("adminProducts").innerHTML="<h3>Produtos cadastrados</h3>"+products.map(p=>`<div class="admin-row"><span><b>${esc(p.name)}</b><br><small>${money(p.price)} • ${esc(p.category)}</small></span><span><button onclick="editProduct(${p.id})">EDITAR</button> <button onclick="deleteProduct(${p.id})">EXCLUIR</button></span></div>`).join("")}
-function editProduct(id){let p=products.find(x=>x.id===id);if(!p)return;editingId=id;document.getElementById("pName").value=p.name;document.getElementById("pCategory").value=p.category;document.getElementById("pBrand").value=p.brand||"";document.getElementById("pPrice").value=p.price;document.getElementById("pDesc").value=p.desc||"";pendingImage=p.image||"";pendingBrandLogo=p.brandLogo||"";document.querySelector("#pName").scrollIntoView({behavior:"smooth",block:"center"})}
+function editProduct(id){let p=products.find(x=>x.id===id);if(!p)return;editingId=id;document.getElementById("pName").value=p.name;document.getElementById("pCategory").value=p.category;document.getElementById("pBrand").value=p.brand||"";document.getElementById("pPrice").value=p.price;document.getElementById("pDesc").value=p.desc||"";document.getElementById("pImage").value="";document.getElementById("pBrandLogo").value="";pendingImage=p.image||"";pendingBrandLogo=p.brandLogo||"";document.getElementById("productEditorTitle").textContent="Editar produto";document.getElementById("productEditor").style.display="block";document.querySelector("#pName").scrollIntoView({behavior:"smooth",block:"center"})}
 document.getElementById("pImage").addEventListener("change",e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>pendingImage=r.result;r.readAsDataURL(f)});
 document.getElementById("pBrandLogo").addEventListener("change",e=>{let f=e.target.files[0];if(!f)return;if(!f.type.startsWith("image/")){alert("Selecione um arquivo de imagem.");e.target.value="";return}if(f.size>2000000){alert("O logotipo deve ter no máximo 2 MB.");e.target.value="";return}let r=new FileReader();r.onload=()=>pendingBrandLogo=r.result;r.readAsDataURL(f)});
-async function saveProduct(){let name=document.getElementById("pName").value.trim(),price=Number(document.getElementById("pPrice").value);if(!name||!price||price<=0){alert("Informe nome e preço válido.");return}let data={id:editingId||Date.now(),name,category:document.getElementById("pCategory").value,brand:document.getElementById("pBrand").value.trim(),brandLogo:pendingBrandLogo,price,desc:document.getElementById("pDesc").value.trim(),image:pendingImage,emoji:"🛹"};let previous=products.slice();if(editingId)products=products.map(p=>p.id===editingId?data:p);else products.push(data);try{await saveStoreToServer();editingId=null;pendingImage="";pendingBrandLogo="";document.getElementById("pName").value="";document.getElementById("pBrand").value="";document.getElementById("pPrice").value="";document.getElementById("pDesc").value="";document.getElementById("pImage").value="";document.getElementById("pBrandLogo").value="";render();renderAdminList();alert("Produto publicado para todos os clientes!");}catch(e){products=previous;alert(e.message);}}
+async function saveProduct(){let name=document.getElementById("pName").value.trim(),price=Number(document.getElementById("pPrice").value);if(!name||!price||price<=0){alert("Informe nome e preço válido.");return}let data={id:editingId||Date.now(),name,category:document.getElementById("pCategory").value,brand:document.getElementById("pBrand").value.trim(),brandLogo:pendingBrandLogo,price,desc:document.getElementById("pDesc").value.trim(),image:pendingImage,emoji:"🛹"};let previous=products.slice();if(editingId)products=products.map(p=>p.id===editingId?data:p);else products.push(data);try{await saveStoreToServer();render();renderAdminList();cancelProductForm();alert("Produto publicado para todos os clientes!");}catch(e){products=previous;alert(e.message);}}
 async function deleteProduct(id){if(confirm("Excluir este produto da loja para todos os clientes?")){let previous=products.slice();products=products.filter(p=>p.id!==id);try{await saveStoreToServer();cart=cart.filter(x=>x.id!==id);persist();render();renderAdminList();alert("Produto removido da loja publicada.");}catch(e){products=previous;alert(e.message);}}}
 async function saveSettings(){let previous={...settings};settings={...settings,whats:document.getElementById("shopWhats").value.trim(),mp:document.getElementById("mpLink").value.trim(),announcement:document.getElementById("shopAnnouncement").value.trim()};try{await saveStoreToServer();document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";applyPageTexts();alert("Configurações salvas com sucesso!");}catch(e){settings=previous;alert(e.message);}}
 const GALLERY_API='https://al-skateboard-api.onrender.com/api/gallery';
