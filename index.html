@@ -76,7 +76,7 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
  <p style="font-size:13px;color:#666;line-height:1.6">Informe o e-mail usado na compra e o número do pedido recebido ao finalizar a compra.</p>
  <div class="admin-grid">
   <div class="field"><label for="myOrdersEmail">E-mail da compra</label><input id="myOrdersEmail" type="email" autocomplete="email" maxlength="180" placeholder="seuemail@exemplo.com"></div>
-  <div class="field"><label for="myOrdersCode">Número do pedido (12 caracteres)</label><input id="myOrdersCode" type="text" autocomplete="off" maxlength="12" placeholder="Ex.: 9F2A71B4C8D0" style="text-transform:uppercase"></div>
+  <div class="field"><label for="myOrdersCode">Número do pedido</label><input id="myOrdersCode" type="text" autocomplete="off" maxlength="12" placeholder="Ex.: 352-80189229" style="text-transform:uppercase"></div>
  </div>
  <button class="cta" type="button" onclick="window.consultarPedidosAL()">CONSULTAR PEDIDOS</button>
  <p id="myOrdersStatus" role="status" aria-live="polite" style="font-size:13px"></p>
@@ -547,7 +547,7 @@ window.consultarPedidosAL = async function () {
   target.replaceChildren();
   status.textContent = 'Iniciando consulta...';
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { status.textContent = 'Informe um e-mail válido.'; return; }
-  if (!/^[A-Z0-9]{12}$/.test(code)) { status.textContent = 'Informe o número do pedido com 12 caracteres.'; return; }
+  if (!/^[A-Z0-9]{11,12}$/.test(code)) { status.textContent = 'Confira o número do pedido. Exemplo: 352-80189229.'; return; }
   status.textContent = 'Consultando seu pedido...';
   try {
     const response = await fetch('https://al-skateboard-api.onrender.com/api/orders/lookup', {
