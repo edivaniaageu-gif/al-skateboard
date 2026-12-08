@@ -55,7 +55,12 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
 
 <section id="galeria" style="padding:55px 20px;max-width:1100px;margin:auto">
  <div class="section-head"><div><div class="eyebrow" id="galleryEyebrow">A COMUNIDADE A.L</div><h2 id="galleryTitle">GALERIA DA GALERA</h2><p id="galleryDescription">Compartilhe sua foto com a A.L Skateboard. As imagens serão publicadas após aprovação da loja.</p></div></div>
- <form id="gallerySubmitForm" style="max-width:620px;padding:18px;border:1px solid var(--line);border-radius:12px;margin:22px 0" onsubmit="submitGalleryPhoto(event)">
+ <div id="publicGallery" class="grid" aria-live="polite"><p>Carregando fotos aprovadas...</p></div>
+ <div style="text-align:center;margin-top:28px"><a class="cta" href="#enviar-foto">ENVIE SUA FOTO</a></div>
+</section>
+<section id="enviar-foto" style="padding:35px 20px 55px;max-width:1100px;margin:auto">
+ <div class="section-head"><div><div class="eyebrow">FAÇA PARTE DA COMUNIDADE</div><h2>COMPARTILHE SUA SESSÃO</h2><p>Envie sua foto para avaliação. Depois de aprovada, ela aparecerá na Galeria da Galera.</p></div></div>
+  <form id="gallerySubmitForm" style="max-width:620px;padding:18px;border:1px solid var(--line);border-radius:12px;margin:22px 0" onsubmit="submitGalleryPhoto(event)">
   <h3 id="galleryFormTitle">Envie sua foto</h3>
   <div class="admin-grid">
    <div class="field"><label for="galleryName">Seu nome</label><input id="galleryName" name="name" maxlength="60" required placeholder="Como podemos te identificar?"></div>
@@ -65,7 +70,6 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
   <label style="display:flex;gap:9px;align-items:flex-start;font-size:13px;margin:12px 0"><input id="galleryConsent" type="checkbox" required style="margin-top:3px"> Autorizo a A.L Skateboard a exibir esta foto na galeria do site, caso seja aprovada.</label>
   <button class="cta" type="submit">ENVIAR FOTO</button><p id="gallerySubmitStatus" role="status" style="font-size:13px"></p>
  </form>
- <div id="publicGallery" class="grid" aria-live="polite"><p>Carregando fotos aprovadas...</p></div>
 </section>
 <footer><strong>A.L SKATEBOARD</strong><p id="footerTagline">SKATE • STYLE • ACCESSORIES • CLOTHES</p><p><a href="https://www.instagram.com/alsk8board/" target="_blank" rel="noopener" style="color:#fff;text-decoration:none;font-weight:bold">Instagram: @alsk8board</a></p><span>© <span id="year"></span> <span id="footerCopyright">A.L Skateboard. Todos os direitos reservados.</span></span></footer>
 
