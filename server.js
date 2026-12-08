@@ -686,6 +686,37 @@ app.get('/api/gallery/admin/pending',galleryAdmin,async (_req,res)=>{
   } catch(error) { console.error('Painel da galeria:',error); res.status(503).json({error:'Não foi possível carregar as fotos.'}); }
 });
 
+app.get('/api/gallery/admin/published',galleryAdmin,async (_req,res)=>{
+  try {
+    const rows=await galleryDb('customer_photos?select=id,name,caption,image_path,status,source,created_at&status=eq.approved&order=created_at.desc');
+    const photos=await Promise.all(rows.map(async p=>({...p,image_url:await gallerySignedUrl(p.image_path)})));
+    res.json({photos});
+  } catch(error) { console.error('Fotos publicadas:',error); res.status(503).json({error:'Não foi possível carregar as fotos publicadas.'}); }
+});
+
+app.post('/api/gallery/admin/delete/:id',galleryAdmin,async (req,res)=>{
+  try {
+    const id=String(req.params.id||'');
+    if(!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({error:'Foto inválida.'});
+    const rows=await galleryDb('customer_photos?id=eq.'+encodeURIComponent(id)+'&select=id,image_path,status');
+    const photo=rows[0];
+    if(!photo || photo.status!=='approved') return res.status(404).json({error:'Foto publicada não encontrada.'});
+    const {url}=galleryConfig();
+    const storageResponse=await fetch(url+'/storage/v1/object/'+galleryBucket+'/'+photo.image_path,{
+      method:'DELETE',headers:galleryHeaders()
+    });
+    if(!storageResponse.ok && storageResponse.status!==404) {
+      const detail=await storageResponse.text();
+      console.error('Excluir arquivo da galeria:',storageResponse.status,detail.slice(0,300));
+      throw new Error('Não foi possível excluir o arquivo da foto.');
+    }
+    await galleryDb('customer_photos?id=eq.'+encodeURIComponent(id),{
+      method:'DELETE',headers:{Prefer:'return=minimal'}
+    });
+    res.json({message:'Foto excluída da galeria.'});
+  } catch(error) { console.error('Excluir foto publicada:',error); res.status(503).json({error:error.message||'Não foi possível excluir a foto.'}); }
+});
+
 app.post('/api/gallery/admin/review/:id',galleryAdmin,async (req,res)=>{
   try {
     if(!/^[0-9a-f-]{36}$/i.test(req.params.id) || !['approved','rejected'].includes(req.body?.status)) return res.status(400).json({error:'Solicitação inválida.'});
