@@ -78,7 +78,7 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
   <div class="field"><label for="myOrdersEmail">E-mail da compra</label><input id="myOrdersEmail" type="email" autocomplete="email" maxlength="180" placeholder="seuemail@exemplo.com"></div>
   <div class="field"><label for="myOrdersCode">Número do pedido (12 caracteres)</label><input id="myOrdersCode" type="text" autocomplete="off" maxlength="12" placeholder="Ex.: 9F2A71B4C8D0" style="text-transform:uppercase"></div>
  </div>
- <button class="cta" type="button" onclick="loadMyOrders()">CONSULTAR PEDIDOS</button>
+ <button class="cta" type="button" onclick="window.loadMyOrders()">CONSULTAR PEDIDOS</button>
  <p id="myOrdersStatus" role="status" aria-live="polite" style="font-size:13px"></p>
  <div id="myOrdersResults" aria-live="polite"></div>
 </section>
@@ -365,6 +365,8 @@ async function loadMyOrders(){
   }).join('');
  }catch(error){status.textContent=error.message||'Não foi possível consultar seus pedidos.';}
 }
+
+window.loadMyOrders=loadMyOrders;
 
 async function loadAdminOrders(){
  const target=document.getElementById('adminOrders'),status=document.getElementById('ordersAdminStatus');
