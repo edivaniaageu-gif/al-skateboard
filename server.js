@@ -847,6 +847,11 @@ app.post('/api/orders/admin/update-fulfillment', galleryAdmin, async (req,res) =
     if (nextStatus === 'ready_for_pickup' && order.fulfillment_type !== 'pickup') return res.status(400).json({error:'Este pedido não é de retirada na loja.'});
     if (nextStatus === 'shipped' && order.fulfillment_type !== 'delivery') return res.status(400).json({error:'Este pedido não é de entrega.'});
     if (order.status !== 'approved') return res.status(400).json({error:'O pagamento precisa estar aprovado antes desta atualização.'});
+    if (order.fulfillment_details?.fulfillment_status === nextStatus &&
+        String(order.fulfillment_details?.tracking_code || '') === trackingCode &&
+        String(order.fulfillment_details?.tracking_url || '') === trackingUrl) {
+      return res.json({message:'Este status já está atualizado.',email_sent:false});
+    }
     const details = {...(order.fulfillment_details || {}), fulfillment_status:nextStatus,
       tracking_code:nextStatus === 'shipped' ? trackingCode : '',
       tracking_url:nextStatus === 'shipped' ? trackingUrl : ''};
