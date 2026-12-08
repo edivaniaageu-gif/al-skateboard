@@ -531,6 +531,8 @@ app.post('/api/webhook', async (req, res) => {
       return res.status(502).send('Não foi possível consultar o pagamento.');
     }
 
+    const previousRows = await galleryDb('orders?payment_id=eq.' + encodeURIComponent(String(payment.id)) + '&select=payment_id,status,external_reference,payer_email,payer_name,fulfillment_details&limit=1');
+    const previousOrder = previousRows[0] || null;
     const orderDetails = payment.metadata?.al_order || {};
     const fulfillment = orderDetails.fulfillment || {};
     const payerName = [payment.payer?.first_name, payment.payer?.last_name].filter(Boolean).join(' ').slice(0,160);
@@ -543,6 +545,23 @@ app.post('/api/webhook', async (req, res) => {
       destination_postal_code: fulfillment.postal_code || '',
       items: Array.isArray(orderDetails.items) ? orderDetails.items : [], fulfillment_details: fulfillment
     });
+    const currentOrder = {
+      payment_id: String(payment.id), external_reference: String(payment.external_reference || ''),
+      status: String(payment.status || 'unknown'), payer_name: String(fulfillment.customer?.name || payerName),
+      payer_email: String(fulfillment.customer?.email || payment.payer?.email || ''),
+      fulfillment_details: fulfillment
+    };
+    if (!previousOrder || String(previousOrder.status) !== currentOrder.status) {
+      const emailTitle = currentOrder.status === 'approved' ? 'Pagamento aprovado' :
+        currentOrder.status === 'pending' ? 'Pedido recebido — aguardando pagamento' :
+        currentOrder.status === 'rejected' ? 'Pagamento não aprovado' :
+        currentOrder.status === 'refunded' ? 'Pagamento reembolsado' : 'Atualização do pedido';
+      const emailMessage = currentOrder.status === 'approved' ? 'Seu pagamento foi aprovado. Estamos preparando seu pedido.' :
+        currentOrder.status === 'pending' ? 'Recebemos seu pedido e estamos aguardando a confirmação do pagamento.' :
+        currentOrder.status === 'rejected' ? 'O pagamento não foi aprovado. Consulte as opções disponíveis no Mercado Pago.' :
+        currentOrder.status === 'refunded' ? 'O pagamento deste pedido foi reembolsado.' : 'O status do pagamento do seu pedido foi atualizado.';
+      await sendOrderStatusEmail(currentOrder, emailTitle, emailMessage);
+    }
     console.log('Pedido atualizado pelo Mercado Pago:', { payment_id: payment.id, status: payment.status, external_reference: payment.external_reference, fulfillment: fulfillment.label || 'não informado' });
     return res.status(200).send('Notificação recebida e pedido atualizado.');
 
@@ -555,6 +574,35 @@ app.post('/api/webhook', async (req, res) => {
 
  
 // Pedidos recebidos — persistência no Supabase (idempotente por payment_id)
+
+async function sendOrderStatusEmail(order, title, message, tracking = {}) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const from = process.env.ORDER_EMAIL_FROM;
+  const customer = order.fulfillment_details?.customer || {};
+  const to = String(customer.email || order.payer_email || '').trim();
+  if (!apiKey || !from || !to) {
+    console.log('E-mail de status não enviado: configure RESEND_API_KEY e ORDER_EMAIL_FROM.');
+    return false;
+  }
+  const orderCode = String(order.external_reference || '').slice(-12);
+  const safe = value => String(value || '').replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const trackingHtml = tracking.code || tracking.url
+    ? '<p><b>Rastreamento:</b> ' + safe(tracking.code || '') + (tracking.url ? ' — <a href="' + safe(tracking.url) + '">Acompanhar entrega</a>' : '') + '</p>'
+    : '';
+  const html = '<div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#222"><h2>A.L Skateboard</h2><h3>' + safe(title) + '</h3><p>Olá, ' + safe(customer.name || order.payer_name || 'cliente') + '!</p><p>' + safe(message) + '</p><p><b>Pedido:</b> ' + safe(orderCode) + '</p>' + trackingHtml + '<p>Obrigado por comprar na A.L Skateboard.</p></div>';
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from, to: [to], subject: title + ' — Pedido ' + orderCode, html })
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error('Falha ao enviar e-mail de pedido:', response.status, detail.slice(0,300));
+    return false;
+  }
+  return true;
+}
+
 async function upsertOrder(order) {
   const response = await fetch(process.env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/orders?on_conflict=payment_id', {
     method: 'POST',
@@ -775,6 +823,43 @@ app.get('/api/orders/admin', galleryAdmin, async (_req,res) => {
   } catch (error) {
     console.error('Consulta de pedidos:', error.message);
     res.status(503).json({ error: 'Não foi possível carregar os pedidos. Verifique se a tabela de pedidos foi criada no Supabase.' });
+  }
+});
+
+app.post('/api/orders/admin/update-fulfillment', galleryAdmin, async (req,res) => {
+  try {
+    const paymentId = String(req.body?.payment_id || '').trim();
+    const nextStatus = String(req.body?.fulfillment_status || '').trim();
+    const trackingCode = String(req.body?.tracking_code || '').trim().slice(0,80);
+    const trackingUrl = String(req.body?.tracking_url || '').trim().slice(0,500);
+    if (!paymentId || !paymentId.split('').every(ch => ch >= '0' && ch <= '9') || !['ready_for_pickup','shipped'].includes(nextStatus)) {
+      return res.status(400).json({error:'Dados de atualização inválidos.'});
+    }
+    if (nextStatus === 'shipped' && (!trackingCode || !trackingUrl.toLowerCase().startsWith('https://'))) {
+      return res.status(400).json({error:'Informe o código e o link de rastreamento.'});
+    }
+    const rows = await galleryDb('orders?payment_id=eq.' + encodeURIComponent(paymentId) + '&select=payment_id,status,external_reference,payer_email,payer_name,fulfillment_type,fulfillment_details&limit=1');
+    const order = rows[0];
+    if (!order) return res.status(404).json({error:'Pedido não encontrado.'});
+    if (nextStatus === 'ready_for_pickup' && order.fulfillment_type !== 'pickup') return res.status(400).json({error:'Este pedido não é de retirada na loja.'});
+    if (nextStatus === 'shipped' && order.fulfillment_type !== 'delivery') return res.status(400).json({error:'Este pedido não é de entrega.'});
+    if (order.status !== 'approved') return res.status(400).json({error:'O pagamento precisa estar aprovado antes desta atualização.'});
+    const details = {...(order.fulfillment_details || {}), fulfillment_status:nextStatus,
+      tracking_code:nextStatus === 'shipped' ? trackingCode : '',
+      tracking_url:nextStatus === 'shipped' ? trackingUrl : ''};
+    const updated = await galleryDb('orders?payment_id=eq.' + encodeURIComponent(paymentId), {
+      method:'PATCH', headers:{Prefer:'return=representation'}, body:JSON.stringify({fulfillment_details:details,updated_at:new Date().toISOString()})
+    });
+    const saved = {...order,fulfillment_details:details};
+    const title = nextStatus === 'ready_for_pickup' ? 'Pedido disponível para retirada' : 'Pedido enviado';
+    const message = nextStatus === 'ready_for_pickup'
+      ? 'Seu pedido está pronto! Você já pode retirá-lo na loja física.'
+      : 'Seu pedido foi despachado. Use o código e o link abaixo para acompanhar a entrega.';
+    const sent = await sendOrderStatusEmail(saved,title,message,{code:trackingCode,url:trackingUrl});
+    return res.json({message:sent?'Status atualizado e e-mail enviado.':'Status atualizado. O e-mail ainda depende da configuração do serviço de envio.',order:updated[0]||saved,email_sent:sent});
+  } catch(error) {
+    console.error('Atualização de entrega:',error.message);
+    return res.status(503).json({error:'Não foi possível atualizar o pedido.'});
   }
 });
 
