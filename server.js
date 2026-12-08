@@ -737,7 +737,7 @@ app.post('/api/orders/lookup', async (req,res) => {
   try {
     const email=String(req.body?.email||'').trim().toLowerCase();
     const orderCode=String(req.body?.order_code||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[A-Z0-9]{12}$/.test(orderCode))
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[A-Z0-9]{11,12}$/.test(orderCode))
       return res.status(400).json({error:'Informe um e-mail válido e o número do pedido com 12 caracteres.'});
     const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
     const now=Date.now(), recent=(orderLookupAttempts.get(ip)||[]).filter(t=>now-t<10*60*1000);
@@ -746,7 +746,7 @@ app.post('/api/orders/lookup', async (req,res) => {
     const rows=await galleryDb('orders?select=external_reference,status,amount,currency,fulfillment_type,delivery_option,items,fulfillment_details,created_at,payer_email&order=created_at.desc&limit=100');
     const orders=rows.filter(o=>{
       const savedEmail=String(o.fulfillment_details?.customer?.email||o.payer_email||'').trim().toLowerCase();
-      const savedCode=String(o.external_reference||'').slice(-12).toUpperCase();
+      const savedCode=String(o.external_reference||'').slice(-12).toUpperCase().replace(/[^A-Z0-9]/g,'');
       return savedEmail===email && savedCode===orderCode;
     }).map(o=>({
       order_code:String(o.external_reference||'').slice(-12),
