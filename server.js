@@ -622,11 +622,11 @@ app.put('/api/store', galleryAdmin, async (req,res) => {
     }));
     if(clean.some(p=>!Number.isFinite(p.id)||!p.name||!Number.isFinite(p.price)||p.price<=0||p.image.length>6500000))
       return res.status(400).json({error:'Confira os nomes, preços e imagens dos produtos.'});
-    const safeSettings={
-      whats:String(settings.whats||'').slice(0,30),
-      mp:String(settings.mp||'').slice(0,500),
-      announcement:String(settings.announcement||'').slice(0,180)
-    };
+    const allowedPageTextKeys=["heroEyebrow","heroTitle","heroDescription","heroButton","productsEyebrow","productsTitle","productsDescription","aboutEyebrow","aboutTitle","aboutDescription","storeEyebrow","storeTitle","storeDescription","storeButton","galleryEyebrow","galleryTitle","galleryDescription","galleryFormTitle","footerTagline","footerCopyright"];
+    const incomingPageTexts=settings.pageTexts&&typeof settings.pageTexts==='object'?settings.pageTexts:{};
+    const safePageTexts={};
+    for(const textKey of allowedPageTextKeys){safePageTexts[textKey]=String(incomingPageTexts[textKey]??'').slice(0,1500);}
+    const safeSettings={whats:String(settings.whats||'').slice(0,30),mp:String(settings.mp||'').slice(0,500),announcement:String(settings.announcement||'').slice(0,180),pageTexts:safePageTexts};
     const {url}=galleryConfig();
     const response=await fetch(url+'/rest/v1/store_state?on_conflict=id',{
       method:'POST',
