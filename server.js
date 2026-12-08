@@ -804,6 +804,9 @@ app.post('/api/orders/lookup', async (req,res) => {
       amount:Number(o.amount||0),
       currency:String(o.currency||'BRL'),
       fulfillment_type:String(o.fulfillment_type||'not_informed'),
+      fulfillment_status:String(o.fulfillment_details?.fulfillment_status||''),
+      tracking_code:String(o.fulfillment_details?.tracking_code||''),
+      tracking_url:String(o.fulfillment_details?.tracking_url||''),
       delivery_option:String(o.delivery_option||''),
       items:Array.isArray(o.items)?o.items:[],
       created_at:o.created_at||null
