@@ -622,6 +622,7 @@ app.put('/api/store', galleryAdmin, async (req,res) => {
       id:Number(p.id), name:String(p.name||'').trim().slice(0,100),
       category:String(p.category||'Outros').trim().slice(0,50),
       brand:String(p.brand||'').trim().slice(0,80),
+      brandLogo:String(p.brandLogo||''),
       price:Number(p.price), desc:String(p.desc||'').slice(0,500),
       emoji:String(p.emoji||'🛹').slice(0,8), image:String(p.image||'')
     }));
