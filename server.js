@@ -452,7 +452,7 @@ app.post('/api/create-order', async (req, res) => {
     return res.json({
       checkout_url: result.init_point,
       order_id: result.id,
-      order_code: externalReference.slice(-12).toUpperCase()
+      order_code: externalReference.slice(-12).toUpperCase().replace(/[^A-Z0-9]/g,'')
     });
 
   } catch (error) {
@@ -749,7 +749,7 @@ app.post('/api/orders/lookup', async (req,res) => {
       const savedCode=String(o.external_reference||'').slice(-12).toUpperCase().replace(/[^A-Z0-9]/g,'');
       return savedEmail===email && savedCode===orderCode;
     }).map(o=>({
-      order_code:String(o.external_reference||'').slice(-12),
+      order_code:String(o.external_reference||'').slice(-12).toUpperCase().replace(/[^A-Z0-9]/g,''),
       status:String(o.status||'unknown'),
       amount:Number(o.amount||0),
       currency:String(o.currency||'BRL'),
