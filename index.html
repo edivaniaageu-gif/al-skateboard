@@ -124,11 +124,18 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
   </div>
  </div>
  <div class="admin-products" id="adminProducts"></div>
- <h3 style="margin-top:25px">Dados da loja</h3><div class="admin-grid">
-  <div class="field"><label>WhatsApp para pedidos (com DDD)</label><input id="shopWhats" placeholder="5511999999999"></div>
-  <div class="field"><label>Link de pagamento Mercado Pago</label><input id="mpLink" placeholder="Cole aqui seu link de pagamento"></div>
-  <div class="field" style="grid-column:1/-1"><label>Mensagem do topo</label><input id="shopAnnouncement"></div>
- </div><button class="cta" onclick="saveSettings()">SALVAR CONFIGURAÇÕES</button>
+ <button class="cta" type="button" onclick="openSettingsForm()">EDITAR DADOS DA LOJA</button>
+ <div id="settingsEditor" style="display:none;margin-top:16px">
+  <h3 style="margin-top:25px">Dados da loja</h3><div class="admin-grid">
+   <div class="field"><label>WhatsApp para pedidos (com DDD)</label><input id="shopWhats" placeholder="5511999999999"></div>
+   <div class="field"><label>Link de pagamento Mercado Pago</label><input id="mpLink" placeholder="Cole aqui seu link de pagamento"></div>
+   <div class="field" style="grid-column:1/-1"><label>Mensagem do topo</label><input id="shopAnnouncement"></div>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+   <button class="cta" style="flex:1;min-width:150px" type="button" onclick="saveSettings()">SALVAR ALTERAÇÕES</button>
+   <button class="cta" style="flex:1;min-width:150px;background:#777;color:#fff;border:2px solid #777" type="button" onclick="cancelSettingsForm()">CANCELAR</button>
+  </div>
+ </div>
 
  <button class="pill" style="color:#333;border-color:#aaa;margin-left:8px" onclick="resetDemo()">RESTAURAR EXEMPLO</button>
 </div></div>
@@ -281,7 +288,9 @@ async function openAdmin(){
  }catch(e){alert(e.message||'Falha no acesso administrativo.');}
 }
 function closeAdmin(){document.getElementById("adminBackdrop").style.display="none";editingId=null;pendingImage=""}
-function loadAdmin(){document.getElementById("shopWhats").value=settings.whats||"";document.getElementById("mpLink").value=settings.mp||"";document.getElementById("shopAnnouncement").value=settings.announcement||"";cancelProductForm();renderAdminList()}
+function loadAdmin(){document.getElementById("shopWhats").value=settings.whats||"";document.getElementById("mpLink").value=settings.mp||"";document.getElementById("shopAnnouncement").value=settings.announcement||"";cancelProductForm();cancelSettingsForm();renderAdminList()}
+function openSettingsForm(){document.getElementById("shopWhats").value=settings.whats||"";document.getElementById("mpLink").value=settings.mp||"";document.getElementById("shopAnnouncement").value=settings.announcement||"";document.getElementById("settingsEditor").style.display="block";document.getElementById("settingsEditor").scrollIntoView({behavior:"smooth",block:"center"});}
+function cancelSettingsForm(){document.getElementById("settingsEditor").style.display="none";document.getElementById("shopWhats").value=settings.whats||"";document.getElementById("mpLink").value=settings.mp||"";document.getElementById("shopAnnouncement").value=settings.announcement||"";}
 function clearProductFields(){document.getElementById("pName").value="";document.getElementById("pCategory").value="Skate";document.getElementById("pBrand").value="";document.getElementById("pPrice").value="";document.getElementById("pDesc").value="";document.getElementById("pImage").value="";document.getElementById("pBrandLogo").value="";pendingImage="";pendingBrandLogo="";}
 function openProductForm(){editingId=null;clearProductFields();document.getElementById("productEditorTitle").textContent="Cadastrar produto";document.getElementById("productEditor").style.display="block";document.getElementById("productEditor").scrollIntoView({behavior:"smooth",block:"center"});}
 function cancelProductForm(){clearProductFields();editingId=null;document.getElementById("productEditor").style.display="none";}
@@ -291,7 +300,7 @@ document.getElementById("pImage").addEventListener("change",e=>{let f=e.target.f
 document.getElementById("pBrandLogo").addEventListener("change",e=>{let f=e.target.files[0];if(!f)return;if(!f.type.startsWith("image/")){alert("Selecione um arquivo de imagem.");e.target.value="";return}if(f.size>2000000){alert("O logotipo deve ter no máximo 2 MB.");e.target.value="";return}let r=new FileReader();r.onload=()=>pendingBrandLogo=r.result;r.readAsDataURL(f)});
 async function saveProduct(){let name=document.getElementById("pName").value.trim(),price=Number(document.getElementById("pPrice").value);if(!name||!price||price<=0){alert("Informe nome e preço válido.");return}let data={id:editingId||Date.now(),name,category:document.getElementById("pCategory").value,brand:document.getElementById("pBrand").value.trim(),brandLogo:pendingBrandLogo,price,desc:document.getElementById("pDesc").value.trim(),image:pendingImage,emoji:"🛹"};let previous=products.slice();if(editingId)products=products.map(p=>p.id===editingId?data:p);else products.push(data);try{await saveStoreToServer();render();renderAdminList();cancelProductForm();alert("Produto publicado para todos os clientes!");}catch(e){products=previous;alert(e.message);}}
 async function deleteProduct(id){if(confirm("Excluir este produto da loja para todos os clientes?")){let previous=products.slice();products=products.filter(p=>p.id!==id);try{await saveStoreToServer();cart=cart.filter(x=>x.id!==id);persist();render();renderAdminList();alert("Produto removido da loja publicada.");}catch(e){products=previous;alert(e.message);}}}
-async function saveSettings(){let previous={...settings};settings={...settings,whats:document.getElementById("shopWhats").value.trim(),mp:document.getElementById("mpLink").value.trim(),announcement:document.getElementById("shopAnnouncement").value.trim()};try{await saveStoreToServer();document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";applyPageTexts();alert("Configurações salvas com sucesso!");}catch(e){settings=previous;alert(e.message);}}
+async function saveSettings(){let previous={...settings};settings={...settings,whats:document.getElementById("shopWhats").value.trim(),mp:document.getElementById("mpLink").value.trim(),announcement:document.getElementById("shopAnnouncement").value.trim()};try{await saveStoreToServer();document.getElementById("announcement").textContent=settings.announcement||"A rua é nossa passarela • Skate & Streetwear";applyPageTexts();alert("Configurações salvas com sucesso!");cancelSettingsForm();}catch(e){settings=previous;alert(e.message);}}
 const GALLERY_API='https://al-skateboard-api.onrender.com/api/gallery';
 let galleryAdminToken='';
 async function loadPublicGallery(){
