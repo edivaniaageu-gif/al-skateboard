@@ -625,7 +625,10 @@ app.put('/api/store', galleryAdmin, async (req,res) => {
       brandLogo:String(p.brandLogo||''),
       price:Number(p.price), desc:String(p.desc||'').slice(0,500),
       emoji:String(p.emoji||'🛹').slice(0,8), image:String(p.image||''),
-      images:Array.isArray(p.images)?p.images.slice(0,3).map(img=>String(img||'')):[String(p.image||'')].filter(Boolean)
+      images:Array.isArray(p.images)?p.images.slice(0,3).map(img=>String(img||'')):[String(p.image||'')].filter(Boolean),
+      sizes:Array.isArray(p.sizes)?p.sizes.slice(0,20).map(v=>String(v||'').trim().slice(0,30)).filter(Boolean):[],
+      colors:Array.isArray(p.colors)?p.colors.slice(0,20).map(v=>String(v||'').trim().slice(0,30)).filter(Boolean):[],
+      stock:Number.isInteger(Number(p.stock))&&Number(p.stock)>=0?Number(p.stock):null
     }));
     if(clean.some(p=>!Number.isFinite(p.id)||!p.name||!Number.isFinite(p.price)||p.price<=0||p.image.length>2200000||p.images.some(img=>img.length>2200000)||p.brandLogo.length>3000000||(p.images.reduce((n,img)=>n+img.length,0)+p.brandLogo.length)>10500000))
       return res.status(400).json({error:'Confira os nomes, preços e imagens dos produtos.'});
