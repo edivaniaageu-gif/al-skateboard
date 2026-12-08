@@ -547,6 +547,15 @@ try {
     try { sessionStorage.setItem('alOrderCode', digits); } catch (e) {}
   });
 } catch (e) {}
+const orderEmailInput = document.getElementById('myOrdersEmail');
+const orderCodeInput = document.getElementById('myOrdersCode');
+try {
+  const savedOrder = JSON.parse(localStorage.getItem('alSavedOrderLookup') || 'null');
+  if (savedOrder && orderEmailInput && orderCodeInput) {
+    if (!orderEmailInput.value) orderEmailInput.value = savedOrder.email || '';
+    if (!orderCodeInput.value) orderCodeInput.value = savedOrder.code || '';
+  }
+} catch (e) {}
 window.consultarPedidosAL = async function () {
   const status = document.getElementById('myOrdersStatus');
   const target = document.getElementById('myOrdersResults');
@@ -570,6 +579,8 @@ window.consultarPedidosAL = async function () {
       return;
     }
     status.textContent = 'Pedido encontrado!';
+    try { localStorage.setItem('alSavedOrderLookup', JSON.stringify({email:email, code:code})); } catch (e) {}
+
     const labels = {approved:'Pagamento aprovado',pending:'Pagamento pendente',rejected:'Pagamento recusado',cancelled:'Cancelado',refunded:'Reembolsado',in_process:'Em análise'};
     data.orders.forEach(function(o) {
       const card = document.createElement('article');
