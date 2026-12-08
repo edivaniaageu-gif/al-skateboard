@@ -730,6 +730,40 @@ app.post('/api/gallery/admin/login',(req,res)=>{
   res.json({token:payload+'.'+galleryToken(payload)});
 });
 
+const orderLookupAttempts = new Map();
+app.post('/api/orders/lookup', async (req,res) => {
+  res.setHeader('Cache-Control','no-store');
+  try {
+    const email=String(req.body?.email||'').trim().toLowerCase();
+    const phone=String(req.body?.phone||'').replace(/\\D/g,'');
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || (phone.length!==10 && phone.length!==11))
+      return res.status(400).json({error:'Informe e-mail e telefone válidos.'});
+    const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
+    const now=Date.now(), recent=(orderLookupAttempts.get(ip)||[]).filter(t=>now-t<10*60*1000);
+    if(recent.length>=12) return res.status(429).json({error:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
+    recent.push(now);orderLookupAttempts.set(ip,recent);
+    const rows=await galleryDb('orders?select=external_reference,status,amount,currency,fulfillment_type,delivery_option,items,fulfillment_details,created_at,payer_email&payer_email=ilike.'+encodeURIComponent(email)+'&order=created_at.desc&limit=100');
+    const orders=rows.filter(o=>{
+      const savedEmail=String(o.fulfillment_details?.customer?.email||o.payer_email||'').trim().toLowerCase();
+      const savedPhone=String(o.fulfillment_details?.customer?.phone||'').replace(/\\D/g,'');
+      return savedEmail===email && savedPhone===phone;
+    }).map(o=>({
+      order_code:String(o.external_reference||'').slice(-12),
+      status:String(o.status||'unknown'),
+      amount:Number(o.amount||0),
+      currency:String(o.currency||'BRL'),
+      fulfillment_type:String(o.fulfillment_type||'not_informed'),
+      delivery_option:String(o.delivery_option||''),
+      items:Array.isArray(o.items)?o.items:[],
+      created_at:o.created_at||null
+    }));
+    return res.json({orders});
+  } catch(error) {
+    console.error('Consulta pública de pedidos:',error.message);
+    return res.status(503).json({error:'Não foi possível consultar os pedidos agora. Tente novamente mais tarde.'});
+  }
+});
+
 app.get('/api/orders/admin', galleryAdmin, async (_req,res) => {
   try {
     res.setHeader('Cache-Control','no-store');
