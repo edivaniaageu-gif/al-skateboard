@@ -451,7 +451,8 @@ app.post('/api/create-order', async (req, res) => {
 
     return res.json({
       checkout_url: result.init_point,
-      order_id: result.id
+      order_id: result.id,
+      order_code: externalReference.slice(-12).toUpperCase()
     });
 
   } catch (error) {
@@ -735,9 +736,9 @@ app.post('/api/orders/lookup', async (req,res) => {
   res.setHeader('Cache-Control','no-store');
   try {
     const email=String(req.body?.email||'').trim().toLowerCase();
-    const phone=String(req.body?.phone||'').replace(/\\D/g,'');
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || (phone.length!==10 && phone.length!==11))
-      return res.status(400).json({error:'Informe e-mail e telefone válidos.'});
+    const orderCode=String(req.body?.order_code||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[A-Z0-9]{12}$/.test(orderCode))
+      return res.status(400).json({error:'Informe um e-mail válido e o número do pedido com 12 caracteres.'});
     const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
     const now=Date.now(), recent=(orderLookupAttempts.get(ip)||[]).filter(t=>now-t<10*60*1000);
     if(recent.length>=12) return res.status(429).json({error:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
@@ -745,8 +746,8 @@ app.post('/api/orders/lookup', async (req,res) => {
     const rows=await galleryDb('orders?select=external_reference,status,amount,currency,fulfillment_type,delivery_option,items,fulfillment_details,created_at,payer_email&payer_email=ilike.'+encodeURIComponent(email)+'&order=created_at.desc&limit=100');
     const orders=rows.filter(o=>{
       const savedEmail=String(o.fulfillment_details?.customer?.email||o.payer_email||'').trim().toLowerCase();
-      const savedPhone=String(o.fulfillment_details?.customer?.phone||'').replace(/\\D/g,'');
-      return savedEmail===email && savedPhone===phone;
+      const savedCode=String(o.external_reference||'').slice(-12).toUpperCase();
+      return savedEmail===email && savedCode===orderCode;
     }).map(o=>({
       order_code:String(o.external_reference||'').slice(-12),
       status:String(o.status||'unknown'),
