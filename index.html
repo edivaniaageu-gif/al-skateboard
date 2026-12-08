@@ -84,6 +84,14 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
 
 <div class="modal-backdrop" id="adminBackdrop" onclick="if(event.target===this)closeAdmin()"><div class="modal"><button class="close" onclick="closeAdmin()">×</button><div class="eyebrow">PAINEL DE EDIÇÃO</div><h2>GERENCIAR A LOJA</h2><button class="cta" style="display:block;width:100%;margin:14px 0;background:#b42318;color:white" type="button" onclick="galleryAdminLogout()">SAIR DO ADMINISTRADOR</button><div class="note"><b>Prévia editável:</b> alterações ficam salvas neste navegador. Para uma loja publicada com acesso protegido, estoque compartilhado e pagamentos online reais, será necessário conectar hospedagem, banco de dados e integração segura de pagamento.</div>
 
+
+ <hr style="margin:28px 0;border:0;border-top:1px solid var(--line)">
+ <h3>PEDIDOS RECEBIDOS</h3>
+ <p style="font-size:13px;color:#666">Pedidos e situação do pagamento recebidos pelo Mercado Pago. A forma de entrega escolhida também aparece aqui.</p>
+ <button class="cta" type="button" onclick="loadAdminOrders()">ATUALIZAR PEDIDOS</button>
+ <p id="ordersAdminStatus" role="status"></p>
+ <div id="adminOrders" class="admin-products">Entre no painel para consultar os pedidos.</div>
+
  <hr style="margin:28px 0;border:0;border-top:1px solid var(--line)">
  <h3>Galeria de fotos — aprovação</h3>
  <div class="note">As fotos enviadas pelos clientes ficam privadas até sua aprovação. As fotos adicionadas por você são publicadas diretamente.</div>
@@ -270,7 +278,7 @@ function setFulfillment(type){
  renderCart();
 }
 async function checkout(){
- const items=cart.map(x=>({id:String(x.id),quantity:Number(x.qty)})).filter(x=>x.quantity>0);
+ const items=cart.map(x=>({id:String(x.id),quantity:Number(x.qty),size:String(x.size||''),color:String(x.color||'')})).filter(x=>x.quantity>0);
  if(!items.length){alert("Sua sacola está vazia.");return}
  if(fulfillmentType==="delivery"&&!selectedShipping){alert("Calcule e selecione uma opção de frete antes de finalizar o pedido.");return}
  const btn=document.querySelector('#cartBackdrop .cta');
@@ -283,6 +291,24 @@ async function checkout(){
   window.location.href=data.checkout_url;
  }catch(err){alert(err.message||'Erro ao iniciar pagamento. Tente novamente.');btn.disabled=false;btn.textContent=oldText;}
 }
+async function loadAdminOrders(){
+ const target=document.getElementById('adminOrders'),status=document.getElementById('ordersAdminStatus');
+ if(!target)return;target.textContent='Carregando pedidos...';status.textContent='';
+ try{
+  const response=await fetch('https://al-skateboard-api.onrender.com/api/orders/admin',{headers:{Authorization:'Bearer '+galleryAdminToken},cache:'no-store'});
+  const data=await response.json();if(!response.ok)throw new Error(data.error||'Não foi possível carregar os pedidos.');
+  if(!data.orders.length){target.innerHTML='<p>Nenhum pedido recebido ainda. Os pedidos aparecerão aqui quando o Mercado Pago enviar a notificação de pagamento.</p>';return;}
+  const statusLabel={approved:'PAGAMENTO APROVADO',pending:'PAGAMENTO PENDENTE',rejected:'PAGAMENTO RECUSADO',cancelled:'CANCELADO',refunded:'REEMBOLSADO',in_process:'EM ANÁLISE'};
+  target.innerHTML=data.orders.map(o=>{
+   const products=Array.isArray(o.items)?o.items.map(i=>'<li>'+esc(i.name||'Produto')+' — '+Number(i.quantity||0)+' un.'+(i.size?' • Tam.: '+esc(i.size):'')+(i.color?' • Cor: '+esc(i.color):'')+'</li>').join(''):'<li>Detalhes dos produtos não disponíveis</li>';
+   const delivery=o.fulfillment_type==='pickup'?'Retirada na loja física':(o.fulfillment_type==='delivery'?'Entrega pelo Melhor Envio':'Entrega não informada');
+   const when=o.created_at?new Date(o.created_at).toLocaleString('pt-BR'):'Data não informada';
+   const total=Number(o.amount||0).toLocaleString('pt-BR',{style:'currency',currency:o.currency||'BRL'});
+   return '<article style="padding:14px;border:1px solid var(--line);border-radius:10px;margin:12px 0"><b>Pedido '+esc(o.external_reference||o.payment_id)+'</b><p><b>Status:</b> '+esc(statusLabel[o.status]||String(o.status||'Não informado').toUpperCase())+(o.status_detail?' • '+esc(o.status_detail):'')+'</p><p><b>Data:</b> '+esc(when)+'</p><p><b>Cliente:</b> '+esc(o.payer_name||'Nome não informado')+(o.payer_email?' • '+esc(o.payer_email):'')+'</p><p><b>Produtos:</b></p><ul>'+products+'</ul><p><b>Entrega:</b> '+esc(delivery)+'</p>'+(o.delivery_option?'<p><b>Opção:</b> '+esc(o.delivery_option)+'</p>':'')+(o.destination_postal_code?'<p><b>CEP de destino:</b> '+esc(o.destination_postal_code)+'</p>':'')+(o.fulfillment_details?.address?'<p><b>Endereço para retirada:</b> '+esc(o.fulfillment_details.address)+'</p>':'')+'<p><b>Valor:</b> '+total+'</p></article>';
+  }).join('');
+ }catch(e){target.textContent=e.message;}
+}
+
 async function openAdmin(){
  const password=prompt("Acesso administrativo\\nDigite sua senha:");
  if(password===null)return;
@@ -297,6 +323,7 @@ async function openAdmin(){
   loadAdmin();
   await loadPendingGallery();
   await loadPublishedGallery();
+  await loadAdminOrders();
  }catch(e){alert(e.message||'Falha no acesso administrativo.');}
 }
 function closeAdmin(){document.getElementById("adminBackdrop").style.display="none";editingId=null;pendingImage=""}
