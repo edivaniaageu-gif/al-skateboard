@@ -76,11 +76,21 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
 <div class="drawer-backdrop" id="cartBackdrop" onclick="if(event.target===this)closeCart()"><div class="drawer"><button class="close" onclick="closeCart()">×</button><h2>SUA SACOLA</h2><div id="cartItems"></div><div class="total"><span>Total</span><span id="cartTotal">R$ 0,00</span></div>
 <div style="margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:10px">
  <label for="shippingCep" style="display:block;font-size:14px;font-weight:600;margin-bottom:7px">1. DIGITE O CEP DE ENTREGA</label>
- <input id="shippingCep" inputmode="numeric" maxlength="9" placeholder="00000-000" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:7px">
+ <input id="shippingCep" inputmode="numeric" maxlength="9" placeholder="00000-000" onblur="lookupCustomerCep()" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:7px">
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px"><label style="font-size:12px">Tipo de logradouro<select id="customerStreetType" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:7px"><option value="">Selecione</option><option>Rua</option><option>Avenida</option><option>Alameda</option><option>Travessa</option><option>Praça</option><option>Estrada</option><option>Rodovia</option><option>Viela</option><option>Outro</option></select></label><label style="font-size:12px">Número<input id="customerNumber" maxlength="20" placeholder="Número" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:7px"></label></div>
+ <label style="display:block;font-size:12px;margin-top:9px">Nome do logradouro<input id="customerStreet" maxlength="120" placeholder="Rua / avenida" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:7px"></label>
+ <label style="display:block;font-size:12px;margin-top:9px">Complemento (opcional)<input id="customerComplement" maxlength="100" placeholder="Apartamento, bloco, referência" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:7px"></label>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px"><label style="font-size:12px">Bairro<input id="customerNeighborhood" maxlength="80" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:7px"></label><label style="font-size:12px">Cidade<input id="customerCity" maxlength="80" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:7px"></label></div>
+ <label style="display:block;font-size:12px;margin-top:9px">Estado<select id="customerState" style="width:100%;padding:11px;border:1px solid var(--line);border-radius:7px"><option value="">Selecione o estado</option><option>AC</option><option>AL</option><option>AP</option><option>AM</option><option>BA</option><option>CE</option><option>DF</option><option>ES</option><option>GO</option><option>MA</option><option>MT</option><option>MS</option><option>MG</option><option>PA</option><option>PB</option><option>PR</option><option>PE</option><option>PI</option><option>RJ</option><option>RN</option><option>RS</option><option>RO</option><option>RR</option><option>SC</option><option>SP</option><option>SE</option><option>TO</option></select></label>
  <button type="button" class="pill" style="display:block;width:100%;margin-top:10px;padding:14px;background:#111;color:#fff;border:1px solid #111;border-radius:8px;font-size:14px;font-weight:700;visibility:visible;opacity:1" onclick="calculateShipping()">CALCULAR FRETE</button>
  <div id="shippingResult" aria-live="polite" style="font-size:13px;margin-top:10px"></div>
  <small style="display:block;color:#777;margin-top:8px">Estimativa inicial para o Shape A.L Classic. Medidas e peso ainda são provisórios.</small>
-</div><div style="margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:10px"><b style="display:block;margin-bottom:10px">2. COMO DESEJA RECEBER?</b><label style="display:flex;gap:9px;align-items:center;margin:9px 0"><input type="radio" name="fulfillment" value="delivery" checked onchange="setFulfillment(this.value)"> Receber em casa (com frete)</label><label style="display:flex;gap:9px;align-items:center;margin:9px 0"><input type="radio" name="fulfillment" value="pickup" onchange="setFulfillment(this.value)"> Retirar na loja física (grátis)</label><small style="display:block;color:#666;line-height:1.5">Retirada: Av. Nagib Farah Maluf, 489 - Cj Residencial José Bonifácio - São Paulo - SP - CEP 08255-000</small></div><button class="cta" style="width:100%" onclick="checkout()">FINALIZAR PEDIDO</button><p style="font-size:11px;color:#777;line-height:1.5">O pedido será encaminhado conforme as opções de contato e pagamento configuradas pela loja.</p></div></div>
+</div><div style="margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:10px"><b style="display:block;margin-bottom:10px">2. COMO DESEJA RECEBER?</b><label style="display:flex;gap:9px;align-items:center;margin:9px 0"><input type="radio" name="fulfillment" value="delivery" checked onchange="setFulfillment(this.value)"> Receber em casa (com frete)</label><label style="display:flex;gap:9px;align-items:center;margin:9px 0"><input type="radio" name="fulfillment" value="pickup" onchange="setFulfillment(this.value)"> Retirar na loja física (grátis)</label><small style="display:block;color:#666;line-height:1.5">Retirada: Av. Nagib Farah Maluf, 489 - Cj Residencial José Bonifácio - São Paulo - SP - CEP 08255-000</small></div>
+<div style="margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:10px"><b style="display:block;margin-bottom:10px">3. SEUS DADOS PARA O PEDIDO</b>
+<label style="display:block;font-size:12px;margin:9px 0">Nome completo<input id="customerName" autocomplete="name" maxlength="160" placeholder="Seu nome completo" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:7px"></label>
+<label style="display:block;font-size:12px;margin:9px 0">Telefone com DDD<input id="customerPhone" type="tel" autocomplete="tel" maxlength="20" placeholder="(11) 99999-9999" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:7px"></label>
+<label style="display:block;font-size:12px;margin:9px 0">E-mail<input id="customerEmail" type="email" autocomplete="email" maxlength="180" placeholder="seuemail@exemplo.com" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:7px"></label>
+</div><button class="cta" style="width:100%" onclick="checkout()">FINALIZAR PEDIDO</button><p style="font-size:11px;color:#777;line-height:1.5">O pedido será encaminhado conforme as opções de contato e pagamento configuradas pela loja.</p></div></div>
 
 <div class="modal-backdrop" id="adminBackdrop" onclick="if(event.target===this)closeAdmin()"><div class="modal"><button class="close" onclick="closeAdmin()">×</button><div class="eyebrow">PAINEL DE EDIÇÃO</div><h2>GERENCIAR A LOJA</h2><button class="cta" style="display:block;width:100%;margin:14px 0;background:#b42318;color:white" type="button" onclick="galleryAdminLogout()">SAIR DO ADMINISTRADOR</button><div class="note"><b>Prévia editável:</b> alterações ficam salvas neste navegador. Para uma loja publicada com acesso protegido, estoque compartilhado e pagamentos online reais, será necessário conectar hospedagem, banco de dados e integração segura de pagamento.</div>
 
@@ -270,6 +280,23 @@ function selectShipping(button){
   service_name:button.dataset.serviceName
  };
 }
+async function lookupCustomerCep(){
+ const cep=document.getElementById('shippingCep').value.replace(/\D/g,'');
+ if(cep.length!==8)return;
+ const result=document.getElementById('shippingResult');result.textContent='Consultando endereço pelo CEP...';
+ try{
+  const response=await fetch('https://viacep.com.br/ws/'+cep+'/json/');const data=await response.json();
+  if(!response.ok||data.erro)throw new Error('CEP não encontrado.');
+  const street=String(data.logradouro||'').trim(),types=['Avenida','Rua','Alameda','Travessa','Praça','Estrada','Rodovia','Viela'];
+  const matched=types.find(type=>street.toLowerCase().startsWith(type.toLowerCase()+' '));
+  document.getElementById('customerStreetType').value=matched||'';
+  document.getElementById('customerStreet').value=matched?street.slice(matched.length).trim():street;
+  document.getElementById('customerNeighborhood').value=data.bairro||'';
+  document.getElementById('customerCity').value=data.localidade||'';
+  document.getElementById('customerState').value=data.uf||'';
+  result.textContent='Endereço localizado. Confira os dados e complete o número.';
+ }catch(error){result.textContent='Não foi possível localizar automaticamente. Preencha o endereço manualmente.';}
+}
 function setFulfillment(type){
  fulfillmentType=type;
  const shippingBox=document.getElementById("shippingCep").parentElement;
@@ -280,11 +307,23 @@ function setFulfillment(type){
 async function checkout(){
  const items=cart.map(x=>({id:String(x.id),quantity:Number(x.qty),size:String(x.size||''),color:String(x.color||'')})).filter(x=>x.quantity>0);
  if(!items.length){alert("Sua sacola está vazia.");return}
- if(fulfillmentType==="delivery"&&!selectedShipping){alert("Calcule e selecione uma opção de frete antes de finalizar o pedido.");return}
+ const customer={name:document.getElementById('customerName').value.trim(),phone:document.getElementById('customerPhone').value.trim(),email:document.getElementById('customerEmail').value.trim()};
+ const phoneDigits=customer.phone.replace(/\D/g,'');
+ if(customer.name.split(/\s+/).filter(Boolean).length<2){alert('Informe seu nome completo.');return}
+ if(phoneDigits.length!==10&&phoneDigits.length!==11){alert('Informe um telefone válido com DDD.');return}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)){alert('Informe um e-mail válido.');return}
+ let address=null;
+ if(fulfillmentType==="delivery"){
+  const cep=document.getElementById('shippingCep').value.replace(/\D/g,'');
+  address={postal_code:cep,street_type:document.getElementById('customerStreetType').value,street:document.getElementById('customerStreet').value.trim(),number:document.getElementById('customerNumber').value.trim(),complement:document.getElementById('customerComplement').value.trim(),neighborhood:document.getElementById('customerNeighborhood').value.trim(),city:document.getElementById('customerCity').value.trim(),state:document.getElementById('customerState').value};
+  if(!selectedShipping){alert("Calcule e selecione uma opção de frete antes de finalizar o pedido.");return}
+  if(cep.length!==8||selectedShipping.postal_code!==cep){alert('O CEP do endereço precisa ser o mesmo usado no cálculo do frete. Calcule novamente.');return}
+  if(!address.street_type||!address.street||!address.number||!address.neighborhood||!address.city||!address.state){alert('Complete o endereço de entrega: tipo e nome do logradouro, número, bairro, cidade e estado.');return}
+ }
  const btn=document.querySelector('#cartBackdrop .cta');
  const oldText=btn.textContent;btn.disabled=true;btn.textContent='CONECTANDO AO MERCADO PAGO...';
  try{
-  const response=await fetch('https://al-skateboard-api.onrender.com/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items,fulfillment:{type:fulfillmentType},shipping:fulfillmentType==="delivery"?selectedShipping:null})});
+  const response=await fetch('https://al-skateboard-api.onrender.com/api/create-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items,customer,fulfillment:{type:fulfillmentType,address},shipping:fulfillmentType==="delivery"?selectedShipping:null})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Não foi possível iniciar o pagamento.');
   if(!data.checkout_url)throw new Error('O Mercado Pago não retornou o endereço de pagamento.');
@@ -302,9 +341,12 @@ async function loadAdminOrders(){
   target.innerHTML=data.orders.map(o=>{
    const products=Array.isArray(o.items)?o.items.map(i=>'<li>'+esc(i.name||'Produto')+' — '+Number(i.quantity||0)+' un.'+(i.size?' • Tam.: '+esc(i.size):'')+(i.color?' • Cor: '+esc(i.color):'')+'</li>').join(''):'<li>Detalhes dos produtos não disponíveis</li>';
    const delivery=o.fulfillment_type==='pickup'?'Retirada na loja física':(o.fulfillment_type==='delivery'?'Entrega pelo Melhor Envio':'Entrega não informada');
+   const customer=o.fulfillment_details?.customer||{};
+   const address=o.fulfillment_details?.address;
+   const addressText=address&&typeof address==='object'?[address.street_type,address.street,address.number,address.complement,address.neighborhood,address.city,address.state,address.postal_code].filter(Boolean).join(', '):'';
    const when=o.created_at?new Date(o.created_at).toLocaleString('pt-BR'):'Data não informada';
    const total=Number(o.amount||0).toLocaleString('pt-BR',{style:'currency',currency:o.currency||'BRL'});
-   return '<article style="padding:14px;border:1px solid var(--line);border-radius:10px;margin:12px 0"><b>Pedido '+esc(o.external_reference||o.payment_id)+'</b><p><b>Status:</b> '+esc(statusLabel[o.status]||String(o.status||'Não informado').toUpperCase())+(o.status_detail?' • '+esc(o.status_detail):'')+'</p><p><b>Data:</b> '+esc(when)+'</p><p><b>Cliente:</b> '+esc(o.payer_name||'Nome não informado')+(o.payer_email?' • '+esc(o.payer_email):'')+'</p><p><b>Produtos:</b></p><ul>'+products+'</ul><p><b>Entrega:</b> '+esc(delivery)+'</p>'+(o.delivery_option?'<p><b>Opção:</b> '+esc(o.delivery_option)+'</p>':'')+(o.destination_postal_code?'<p><b>CEP de destino:</b> '+esc(o.destination_postal_code)+'</p>':'')+(o.fulfillment_details?.address?'<p><b>Endereço para retirada:</b> '+esc(o.fulfillment_details.address)+'</p>':'')+'<p><b>Valor:</b> '+total+'</p></article>';
+   return '<article style="padding:14px;border:1px solid var(--line);border-radius:10px;margin:12px 0"><b>Pedido '+esc(o.external_reference||o.payment_id)+'</b><p><b>Status:</b> '+esc(statusLabel[o.status]||String(o.status||'Não informado').toUpperCase())+(o.status_detail?' • '+esc(o.status_detail):'')+'</p><p><b>Data:</b> '+esc(when)+'</p><p><b>Cliente:</b> '+esc(customer.name||o.payer_name||'Nome não informado')+(customer.phone?' • Telefone: '+esc(customer.phone):'')+(customer.email||o.payer_email?' • '+esc(customer.email||o.payer_email):'')+'</p><p><b>Produtos:</b></p><ul>'+products+'</ul><p><b>Entrega:</b> '+esc(delivery)+'</p>'+(o.delivery_option?'<p><b>Opção:</b> '+esc(o.delivery_option)+'</p>':'')+(addressText?'<p><b>Endereço:</b> '+esc(addressText)+'</p>':'')+'<p><b>Valor:</b> '+total+'</p></article>';
   }).join('');
  }catch(e){target.textContent=e.message;}
 }
