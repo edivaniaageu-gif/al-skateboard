@@ -584,7 +584,11 @@ async function gallerySignedUrl(path) {
   });
   if (!response.ok) throw new Error('Não foi possível preparar a foto para exibição.');
   const data=await response.json();
-  return data.signedURL.startsWith('http') ? data.signedURL : url + data.signedURL;
+  const signedPath=String(data.signedURL||'');
+  if(signedPath.startsWith('http')) return signedPath;
+  if(signedPath.startsWith('/storage/v1/')) return url + signedPath;
+  if(signedPath.startsWith('/')) return url + '/storage/v1' + signedPath;
+  return url + '/storage/v1/' + signedPath;
 }
 function galleryToken(payload) {
   const secret=process.env.GALLERY_ADMIN_PASSWORD;
