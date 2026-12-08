@@ -416,7 +416,8 @@ app.post('/api/create-order', async (req, res) => {
       return res.status(400).json({ error: 'Valor total inválido.' });
     }
 
-    const externalReference = `al-skate-${Date.now()}-${randomBytes(4).toString('hex')}`;
+    const orderCode = String(Number(BigInt('0x' + randomBytes(6).toString('hex')) % 1000000000000n)).padStart(12, '0');
+    const externalReference = `al-skate-${Date.now()}-${orderCode}`;
     const customerDetails = { name: customerName.slice(0,160), phone: customerPhone.slice(0,30), email: customerEmail.slice(0,180) };
     const fulfillmentDetails = fulfillmentType === 'pickup'
       ? { type: 'pickup', label: 'Retirada na loja física', address: 'Av. Nagib Farah Maluf, 489 - Cj Residencial José Bonifácio - São Paulo - SP - CEP 08255-000', customer: customerDetails }
@@ -452,7 +453,7 @@ app.post('/api/create-order', async (req, res) => {
     return res.json({
       checkout_url: result.init_point,
       order_id: result.id,
-      order_code: externalReference.slice(-12).toUpperCase().replace(/[^A-Z0-9]/g,'')
+      order_code: orderCode
     });
 
   } catch (error) {
@@ -737,8 +738,8 @@ app.post('/api/orders/lookup', async (req,res) => {
   try {
     const email=String(req.body?.email||'').trim().toLowerCase();
     const orderCode=String(req.body?.order_code||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'');
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[A-Z0-9]{11,12}$/.test(orderCode))
-      return res.status(400).json({error:'Informe um e-mail válido e o número do pedido com 12 caracteres.'});
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{12}$/.test(orderCode))
+      return res.status(400).json({error:'Informe um e-mail válido e o número do pedido com 12 dígitos.'});
     const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
     const now=Date.now(), recent=(orderLookupAttempts.get(ip)||[]).filter(t=>now-t<10*60*1000);
     if(recent.length>=12) return res.status(429).json({error:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
@@ -746,10 +747,11 @@ app.post('/api/orders/lookup', async (req,res) => {
     const rows=await galleryDb('orders?select=external_reference,status,amount,currency,fulfillment_type,delivery_option,items,fulfillment_details,created_at,payer_email&order=created_at.desc&limit=100');
     const orders=rows.filter(o=>{
       const savedEmail=String(o.fulfillment_details?.customer?.email||o.payer_email||'').trim().toLowerCase();
-      const savedCode=String(o.external_reference||'').slice(-12).toUpperCase().replace(/[^A-Z0-9]/g,'');
+      const savedReference=String(o.external_reference||'');
+      const savedCode=savedReference.slice(-12).replace(/\D/g,'').slice(-12).padStart(12,'0');
       return savedEmail===email && savedCode===orderCode;
     }).map(o=>({
-      order_code:String(o.external_reference||'').slice(-12).toUpperCase().replace(/[^A-Z0-9]/g,''),
+      order_code:String(o.external_reference||'').slice(-12).replace(/\D/g,'').slice(-12).padStart(12,'0'),
       status:String(o.status||'unknown'),
       amount:Number(o.amount||0),
       currency:String(o.currency||'BRL'),
