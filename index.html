@@ -118,8 +118,10 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
    <div class="field"><label>Imagem do produto</label><input id="pImage" type="file" accept="image/*"></div>
    <div class="field" style="grid-column:1/-1"><label>Descrição</label><textarea id="pDesc" rows="2" placeholder="Descreva o produto"></textarea></div>
   </div>
-  <button class="cta" type="button" onclick="saveProduct()">SALVAR PRODUTO</button>
-  <button class="pill" type="button" onclick="cancelProductForm()">CANCELAR</button>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+   <button class="cta" style="flex:1;min-width:150px" type="button" onclick="saveProduct()">SALVAR PRODUTO</button>
+   <button class="cta" style="flex:1;min-width:150px;background:#777;color:#fff;border:2px solid #777" type="button" onclick="cancelProductForm()">CANCELAR CADASTRO</button>
+  </div>
  </div>
  <div class="admin-products" id="adminProducts"></div>
  <h3 style="margin-top:25px">Dados da loja</h3><div class="admin-grid">
