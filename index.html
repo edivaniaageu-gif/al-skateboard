@@ -175,7 +175,7 @@ async function loadStoreFromServer(){
 function renderFilters(){let cats=["Todos",...new Set(products.map(p=>p.category))];document.getElementById("filters").innerHTML=cats.map(c=>`<button class="filter ${activeCategory===c?'active':''}" onclick="setCategory('${c.replace(/'/g,"\\'")}')">${c}</button>`).join("")}
 function setCategory(c){activeCategory=c;render()}
 function setProductSearch(value){productSearch=value;renderProducts()}
-function normalizeSearch(value){return String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().trim()}
+function normalizeSearch(value){return String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()}
 function renderProducts(){let term=normalizeSearch(productSearch);let list=products.filter(p=>(activeCategory==="Todos"||p.category===activeCategory)&&(!term||[p.name,p.category,p.brand].some(value=>normalizeSearch(value).includes(term))));document.getElementById("productGrid").innerHTML=list.length?list.map(p=>`<article class="product"><div class="product-art">${p.image?`<img src="${p.image}" alt="${esc(p.name)}">`:`<div class="art-placeholder">${p.emoji||"🛹"}</div>`}</div><div class="product-info"><div class="tag">${esc(p.category)}${p.brand?" • "+esc(p.brand):""}</div><h3>${esc(p.name)}</h3><div class="desc">${esc(p.desc||"")}</div><div class="price">${money(p.price)}</div><button class="add" onclick="addCart(${p.id})">ADICIONAR À SACOLA +</button></div></article>`).join(""):'<div class="empty">Nenhum produto encontrado. Tente outro nome, categoria ou marca.</div>'}
 function render(){renderFilters();renderProducts();renderCart()}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
