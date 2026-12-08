@@ -743,7 +743,7 @@ app.post('/api/orders/lookup', async (req,res) => {
     const now=Date.now(), recent=(orderLookupAttempts.get(ip)||[]).filter(t=>now-t<10*60*1000);
     if(recent.length>=12) return res.status(429).json({error:'Muitas tentativas. Aguarde alguns minutos e tente novamente.'});
     recent.push(now);orderLookupAttempts.set(ip,recent);
-    const rows=await galleryDb('orders?select=external_reference,status,amount,currency,fulfillment_type,delivery_option,items,fulfillment_details,created_at,payer_email&payer_email=ilike.'+encodeURIComponent(email)+'&order=created_at.desc&limit=100');
+    const rows=await galleryDb('orders?select=external_reference,status,amount,currency,fulfillment_type,delivery_option,items,fulfillment_details,created_at,payer_email&order=created_at.desc&limit=100');
     const orders=rows.filter(o=>{
       const savedEmail=String(o.fulfillment_details?.customer?.email||o.payer_email||'').trim().toLowerCase();
       const savedCode=String(o.external_reference||'').slice(-12).toUpperCase();
