@@ -338,9 +338,22 @@ app.post('/api/create-order', async (req, res) => {
     // Define entrega ou retirada. Na retirada, nenhum frete é incluído no pagamento.
     const fulfillment = req.body?.fulfillment;
     const fulfillmentType = fulfillment?.type;
+    const customer = req.body?.customer || {};
+    const customerName = String(customer.name || '').trim();
+    const customerPhone = String(customer.phone || '').trim();
+    const customerPhoneDigits = customerPhone.replace(/\D/g, '');
+    const customerEmail = String(customer.email || '').trim();
+    if (customerName.split(/\s+/).filter(Boolean).length < 2 || (customerPhoneDigits.length !== 10 && customerPhoneDigits.length !== 11) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)) {
+      return res.status(400).json({ error: 'Informe nome completo, telefone com DDD e e-mail válido.' });
+    }
     if (fulfillmentType === 'pickup') {
       // Retirada na loja física: sem cobrança de frete.
     } else if (fulfillmentType === 'delivery') {
+      const address = fulfillment.address || {};
+      const addressCep = String(address.postal_code || '').replace(/\D/g, '');
+      if (addressCep.length !== 8 || addressCep !== String(req.body?.shipping?.postal_code || '').replace(/\D/g, '') || !address.street_type || !String(address.street || '').trim() || !String(address.number || '').trim() || !String(address.neighborhood || '').trim() || !String(address.city || '').trim() || !/^[A-Z]{2}$/.test(String(address.state || ''))) {
+        return res.status(400).json({ error: 'Informe o endereço completo e confira o CEP.' });
+      }
       // Recalcula no servidor o frete selecionado para impedir alteração do preço no navegador.
       const shipping = req.body?.shipping;
       if (!shipping || !/^\\d{8}$/.test(String(shipping.postal_code || '')) || !String(shipping.service_id || '')) {
@@ -404,9 +417,10 @@ app.post('/api/create-order', async (req, res) => {
     }
 
     const externalReference = `al-skate-${Date.now()}-${randomBytes(4).toString('hex')}`;
+    const customerDetails = { name: customerName.slice(0,160), phone: customerPhone.slice(0,30), email: customerEmail.slice(0,180) };
     const fulfillmentDetails = fulfillmentType === 'pickup'
-      ? { type: 'pickup', label: 'Retirada na loja física', address: 'Av. Nagib Farah Maluf, 489 - Cj Residencial José Bonifácio - São Paulo - SP - CEP 08255-000' }
-      : { type: 'delivery', label: 'Entrega pelo Melhor Envio', postal_code: String(req.body.shipping.postal_code), service_id: String(req.body.shipping.service_id), service_name: String(req.body.shipping.service_name || '') };
+      ? { type: 'pickup', label: 'Retirada na loja física', address: 'Av. Nagib Farah Maluf, 489 - Cj Residencial José Bonifácio - São Paulo - SP - CEP 08255-000', customer: customerDetails }
+      : { type: 'delivery', label: 'Entrega pelo Melhor Envio', postal_code: String(req.body.shipping.postal_code), service_id: String(req.body.shipping.service_id), service_name: String(req.body.shipping.service_name || ''), customer: customerDetails, address: { postal_code: String(req.body.fulfillment.address.postal_code), street_type: String(req.body.fulfillment.address.street_type).slice(0,30), street: String(req.body.fulfillment.address.street).slice(0,120), number: String(req.body.fulfillment.address.number).slice(0,20), complement: String(req.body.fulfillment.address.complement || '').slice(0,100), neighborhood: String(req.body.fulfillment.address.neighborhood).slice(0,80), city: String(req.body.fulfillment.address.city).slice(0,80), state: String(req.body.fulfillment.address.state).slice(0,2) } };
 
     const mpResponse = await fetch(
       'https://api.mercadopago.com/checkout/preferences',
@@ -522,7 +536,7 @@ app.post('/api/webhook', async (req, res) => {
       payment_id: String(payment.id), external_reference: String(payment.external_reference || ''),
       status: String(payment.status || 'unknown'), status_detail: String(payment.status_detail || '').slice(0,120),
       amount: Number(payment.transaction_amount || 0), currency: String(payment.currency_id || 'BRL'),
-      payer_name: payerName, payer_email: String(payment.payer?.email || '').slice(0,180),
+      payer_name: String(fulfillment.customer?.name || payerName).slice(0,160), payer_email: String(fulfillment.customer?.email || payment.payer?.email || '').slice(0,180),
       fulfillment_type: fulfillment.type || 'not_informed', delivery_option: fulfillment.label || '',
       destination_postal_code: fulfillment.postal_code || '',
       items: Array.isArray(orderDetails.items) ? orderDetails.items : [], fulfillment_details: fulfillment
