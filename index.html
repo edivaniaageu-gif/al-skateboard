@@ -102,6 +102,9 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
   <p id="galleryAdminStatus" role="status"></p>
   <h4>Fotos aguardando aprovação</h4>
   <div id="pendingGalleryPhotos" class="admin-products">Carregando...</div>
+  <h4>Fotos publicadas na galeria</h4>
+  <p style="font-size:13px;color:#666">Aqui você pode remover fotos que já estão visíveis para os clientes.</p>
+  <div id="publishedGalleryPhotos" class="admin-products">Carregando...</div>
   <button class="pill" type="button" onclick="galleryAdminLogout()">SAIR DA GALERIA</button>
  </div>
 \n <h3>Adicionar / editar produto</h3><div class="admin-grid">
@@ -263,6 +266,7 @@ async function openAdmin(){
   document.getElementById("galleryAdminArea").style.display="block";
   loadAdmin();
   await loadPendingGallery();
+  await loadPublishedGallery();
  }catch(e){alert(e.message||'Falha no acesso administrativo.');}
 }
 function closeAdmin(){document.getElementById("adminBackdrop").style.display="none";editingId=null;pendingImage=""}
@@ -314,6 +318,7 @@ async function galleryAdminLogin(){
   document.getElementById('galleryAdminArea').style.display='block';
   document.getElementById('galleryAdminPassword').value='';
   await loadPendingGallery();
+  await loadPublishedGallery();
  }catch(e){if(status)status.textContent=e.message;else alert(e.message);}
 }
 async function loadPendingGallery(){
@@ -326,13 +331,37 @@ async function loadPendingGallery(){
   target.innerHTML=data.photos.length?data.photos.map(p=>'<div style="padding:14px;border:1px solid var(--line);border-radius:10px;margin:10px 0"><img src="'+esc(p.image_url)+'" alt="Foto enviada por '+esc(p.name)+'" style="width:100%;max-width:280px;max-height:220px;object-fit:cover;border-radius:8px"><p><b>'+esc(p.name)+'</b></p><p>'+esc(p.caption||'')+'</p><button class="pill" style="background:var(--navy);color:white;border:0;margin:4px 4px 4px 0" type="button" onclick="reviewGalleryPhoto(\''+p.id+'\',\'approved\')">APROVAR E PUBLICAR</button> <button class="pill" style="background:var(--navy);color:white;border:0;margin:4px 4px 4px 0" type="button" onclick="reviewGalleryPhoto(\''+p.id+'\',\'rejected\')">RECUSAR</button></div>').join(''):'<p>Nenhuma foto aguardando aprovação.</p>';
  }catch(e){target.textContent=e.message;}
 }
+async function loadPublishedGallery(){
+ const target=document.getElementById('publishedGalleryPhotos');
+ if(!target)return;
+ target.textContent='Carregando fotos publicadas...';
+ try{
+  const response=await fetch(GALLERY_API+'/admin/published',{headers:{Authorization:'Bearer '+galleryAdminToken}});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Falha ao carregar.');
+  target.innerHTML=data.photos.length?data.photos.map(p=>'<div style="padding:14px;border:1px solid var(--line);border-radius:10px;margin:10px 0"><img src="'+esc(p.image_url)+'" alt="Foto publicada por '+esc(p.name)+'" style="width:100%;max-width:280px;max-height:220px;object-fit:cover;border-radius:8px"><p><b>'+esc(p.name)+'</b></p><p>'+esc(p.caption||'')+'</p><button class="pill" style="background:#a32222;color:white;border:0;margin:4px 4px 4px 0" type="button" onclick="deletePublishedGalleryPhoto(\''+p.id+'\')">EXCLUIR FOTO</button></div>').join(''):'<p>Nenhuma foto publicada na galeria.</p>';
+ }catch(e){target.textContent=e.message;}
+}
+async function deletePublishedGalleryPhoto(id){
+ if(!confirm('Tem certeza que deseja excluir esta foto da galeria? Esta ação não pode ser desfeita.'))return;
+ const status=document.getElementById('galleryAdminStatus');
+ status.textContent='Excluindo foto...';
+ try{
+  const response=await fetch(GALLERY_API+'/admin/delete/'+encodeURIComponent(id),{method:'POST',headers:{Authorization:'Bearer '+galleryAdminToken}});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Não foi possível excluir.');
+  status.textContent=data.message;
+  await loadPublishedGallery();
+  await loadPublicGallery();
+ }catch(e){status.textContent=e.message;}
+}
 async function reviewGalleryPhoto(id,status){
  try{
   const response=await fetch(GALLERY_API+'/admin/review/'+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+galleryAdminToken},body:JSON.stringify({status})});
   const data=await response.json();
   if(!response.ok) throw new Error(data.error||'Falha ao atualizar.');
   document.getElementById('galleryAdminStatus').textContent=data.message;
-  await loadPendingGallery();if(status==='approved')await loadPublicGallery();
+  await loadPendingGallery();if(status==='approved'){await loadPublicGallery();await loadPublishedGallery();}
  }catch(e){document.getElementById('galleryAdminStatus').textContent=e.message;}
 }
 async function uploadOwnerPhoto(){
@@ -350,6 +379,7 @@ async function uploadOwnerPhoto(){
   if(!response.ok) throw new Error(data.error||'Falha ao publicar.');
   status.textContent=data.message;document.getElementById('ownerPhotoFile').value='';
   await loadPublicGallery();
+  await loadPublishedGallery();
  }catch(e){status.textContent=e.message;}
 }
 function galleryAdminLogout(){
