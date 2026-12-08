@@ -312,6 +312,7 @@ app.post('/api/create-order', async (req, res) => {
     }
 
     const items = [];
+    const orderItems = [];
 
     for (const entry of entries) {
       const id = String(entry.id || '');
@@ -327,13 +328,11 @@ app.post('/api/create-order', async (req, res) => {
         });
       }
 
-      items.push({
-        id: product.id,
-        title: product.title,
-        quantity,
-        currency_id: 'BRL',
-        unit_price: product.unit_price
-      });
+      const size = String(entry.size || '').slice(0,40);
+      const color = String(entry.color || '').slice(0,60);
+      const displayTitle = product.title + (size ? ' — Tam: ' + size : '') + (color ? ' — Cor: ' + color : '');
+      items.push({ id: product.id, title: displayTitle, quantity, currency_id: 'BRL', unit_price: product.unit_price });
+      orderItems.push({ id: product.id, name: product.title, quantity, size, color, unit_price: product.unit_price });
     }
 
     // Define entrega ou retirada. Na retirada, nenhum frete é incluído no pagamento.
@@ -404,6 +403,11 @@ app.post('/api/create-order', async (req, res) => {
       return res.status(400).json({ error: 'Valor total inválido.' });
     }
 
+    const externalReference = `al-skate-${Date.now()}-${randomBytes(4).toString('hex')}`;
+    const fulfillmentDetails = fulfillmentType === 'pickup'
+      ? { type: 'pickup', label: 'Retirada na loja física', address: 'Av. Nagib Farah Maluf, 489 - Cj Residencial José Bonifácio - São Paulo - SP - CEP 08255-000' }
+      : { type: 'delivery', label: 'Entrega pelo Melhor Envio', postal_code: String(req.body.shipping.postal_code), service_id: String(req.body.shipping.service_id), service_name: String(req.body.shipping.service_name || '') };
+
     const mpResponse = await fetch(
       'https://api.mercadopago.com/checkout/preferences',
       {
@@ -415,7 +419,8 @@ app.post('/api/create-order', async (req, res) => {
         },
         body: JSON.stringify({
           items,
-          external_reference: `al-skate-${Date.now()}`,
+          external_reference: externalReference,
+          metadata: { al_order: { items: orderItems, fulfillment: fulfillmentDetails } },
           statement_descriptor: 'AL SKATEBOARD'
         })
       }
@@ -510,13 +515,20 @@ app.post('/api/webhook', async (req, res) => {
       return res.status(502).send('Não foi possível consultar o pagamento.');
     }
 
-    console.log('Notificação Mercado Pago recebida:', {
-      payment_id: payment.id,
-      status: payment.status,
-      external_reference: payment.external_reference
+    const orderDetails = payment.metadata?.al_order || {};
+    const fulfillment = orderDetails.fulfillment || {};
+    const payerName = [payment.payer?.first_name, payment.payer?.last_name].filter(Boolean).join(' ').slice(0,160);
+    await upsertOrder({
+      payment_id: String(payment.id), external_reference: String(payment.external_reference || ''),
+      status: String(payment.status || 'unknown'), status_detail: String(payment.status_detail || '').slice(0,120),
+      amount: Number(payment.transaction_amount || 0), currency: String(payment.currency_id || 'BRL'),
+      payer_name: payerName, payer_email: String(payment.payer?.email || '').slice(0,180),
+      fulfillment_type: fulfillment.type || 'not_informed', delivery_option: fulfillment.label || '',
+      destination_postal_code: fulfillment.postal_code || '',
+      items: Array.isArray(orderDetails.items) ? orderDetails.items : [], fulfillment_details: fulfillment
     });
-
-    return res.status(200).send('Notificação recebida.');
+    console.log('Pedido atualizado pelo Mercado Pago:', { payment_id: payment.id, status: payment.status, external_reference: payment.external_reference, fulfillment: fulfillment.label || 'não informado' });
+    return res.status(200).send('Notificação recebida e pedido atualizado.');
 
   } catch (error) {
     console.error('Erro no webhook:', error);
@@ -524,6 +536,26 @@ app.post('/api/webhook', async (req, res) => {
   }
 });
 
+
+ 
+// Pedidos recebidos — persistência no Supabase (idempotente por payment_id)
+async function upsertOrder(order) {
+  const response = await fetch(process.env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/orders?on_conflict=payment_id', {
+    method: 'POST',
+    headers: {
+      apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      Authorization: 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY,
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates,return=minimal'
+    },
+    body: JSON.stringify({ ...order, updated_at: new Date().toISOString() })
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    console.error('Falha ao salvar pedido no Supabase:', response.status, detail.slice(0,500));
+    throw new Error('Não foi possível registrar o pedido no banco de dados.');
+  }
+}
 
 // Galeria de fotos — Supabase Storage privado + aprovação administrativa
 const galleryUpload = multer({
@@ -682,6 +714,17 @@ app.post('/api/gallery/admin/login',(req,res)=>{
   const nonce=randomUUID();
   const payload=expires+'.'+nonce;
   res.json({token:payload+'.'+galleryToken(payload)});
+});
+
+app.get('/api/orders/admin', galleryAdmin, async (_req,res) => {
+  try {
+    res.setHeader('Cache-Control','no-store');
+    const orders = await galleryDb('orders?select=id,payment_id,external_reference,status,status_detail,amount,currency,payer_name,payer_email,fulfillment_type,delivery_option,destination_postal_code,items,fulfillment_details,created_at,updated_at&order=created_at.desc&limit=100');
+    res.json({ orders });
+  } catch (error) {
+    console.error('Consulta de pedidos:', error.message);
+    res.status(503).json({ error: 'Não foi possível carregar os pedidos. Verifique se a tabela de pedidos foi criada no Supabase.' });
+  }
 });
 
 app.get('/api/gallery/admin/pending',galleryAdmin,async (_req,res)=>{
