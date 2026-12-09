@@ -60,7 +60,7 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
 </section>
 <section id="enviar-foto" style="padding:35px 20px 55px;max-width:1100px;margin:auto">
  <div class="section-head"><div><div class="eyebrow">FAÇA PARTE DA COMUNIDADE</div><h2>COMPARTILHE SUA SESSÃO</h2><p>Envie sua foto para avaliação. Depois de aprovada, ela aparecerá na Galeria da Galera.</p></div></div>
-  <form id="gallerySubmitForm" style="max-width:620px;padding:18px;border:1px solid var(--line);border-radius:12px;margin:22px 0" onsubmit="submitGalleryPhoto(event)">
+  <form id="gallerySubmitForm" style="max-width:620px;padding:18px;border:1px solid var(--line);border-radius:12px;margin:22px 0">
   <h3 id="galleryFormTitle">Envie sua foto</h3>
   <div class="admin-grid">
    <div class="field"><label for="galleryName">Seu nome</label><input id="galleryName" name="name" maxlength="60" required placeholder="Como podemos te identificar?"></div>
@@ -466,23 +466,39 @@ async function loadPublicGallery(){
  }catch(e){target.innerHTML='<p class="empty">Não foi possível carregar a galeria agora.</p>';}
 }
 async function submitGalleryPhoto(event){
- event.preventDefault();
+ if(event) event.preventDefault();
  const form=document.getElementById('gallerySubmitForm');
  const status=document.getElementById('gallerySubmitStatus');
- if(!document.getElementById('galleryConsent').checked){status.textContent='Marque a autorização para continuar.';return;}
+ const button=form?.querySelector('button[type="submit"]');
+ const name=document.getElementById('galleryName')?.value.trim();
+ const photo=document.getElementById('galleryPhoto')?.files?.[0];
+ const consent=document.getElementById('galleryConsent')?.checked;
+ if(!status || !form) return;
+ if(!name){status.textContent='Informe seu nome antes de enviar.';document.getElementById('galleryName')?.focus();return;}
+ if(!photo){status.textContent='Escolha uma foto antes de enviar.';document.getElementById('galleryPhoto')?.focus();return;}
+ if(!consent){status.textContent='Marque a autorização para continuar.';document.getElementById('galleryConsent')?.focus();return;}
  const data=new FormData();
- data.append('name',document.getElementById('galleryName').value.trim());
+ data.append('name',name);
  data.append('caption',document.getElementById('galleryCaption').value.trim());
  data.append('consent','true');
- data.append('photo',document.getElementById('galleryPhoto').files[0]);
- status.textContent='Enviando sua foto...';
+ data.append('photo',photo);
+ if(button){button.disabled=true;button.textContent='ENVIANDO...';}
+ status.textContent='Enviando sua foto. Aguarde...';
  try{
   const response=await fetch(GALLERY_API+'/submit',{method:'POST',body:data});
-  const result=await response.json();
-  if(!response.ok) throw new Error(result.error||'Não foi possível enviar.');
-  status.textContent=result.message;form.reset();
- }catch(e){status.textContent=e.message;}
+  const raw=await response.text();
+  let result={};
+  try{result=raw?JSON.parse(raw):{};}catch(_){throw new Error('O servidor respondeu de forma inesperada. Tente novamente.');}
+  if(!response.ok) throw new Error(result.error||'Não foi possível enviar a foto. Tente novamente.');
+  status.textContent=result.message||'Foto enviada! Ela aguardará aprovação da loja.';
+  form.reset();
+ }catch(e){
+  status.textContent=e.message||'Falha ao enviar. Verifique sua conexão e tente novamente.';
+ }finally{
+  if(button){button.disabled=false;button.textContent='ENVIAR FOTO';}
+ }
 }
+document.getElementById('gallerySubmitForm')?.addEventListener('submit',submitGalleryPhoto);
 async function galleryAdminLogin(){
  const status=document.getElementById('galleryAdminStatus');
  const password=document.getElementById('galleryAdminPassword').value;
