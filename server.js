@@ -775,14 +775,19 @@ function galleryAdmin(req,res,next) {
 }
 
 app.get('/api/store', async (_req,res) => {
-  try { res.setHeader('Cache-Control','no-store'); res.json(await readPublishedStore()); }
-  catch(error) { console.error('Loja publicada:',error.message); res.status(503).json({error:'Não foi possível carregar a loja.'}); }
+  try {
+    res.setHeader('Cache-Control','no-store');
+    const store=await readPublishedStore();
+    const products=store.products.map(({stockProcessedPayments,...product})=>product);
+    res.json({...store,products});
+  } catch(error) { console.error('Loja publicada:',error.message); res.status(503).json({error:'Não foi possível carregar a loja.'}); }
 });
 app.put('/api/store', galleryAdmin, async (req,res) => {
   try {
     const products=Array.isArray(req.body?.products)?req.body.products:null;
     const settings=req.body?.settings && typeof req.body.settings==='object'?req.body.settings:null;
     if(!products || products.length>100 || !settings) return res.status(400).json({error:'Dados da loja inválidos.'});
+    const existingStore=await readPublishedStore();
     const clean=products.map(p=>({
       id:Number(p.id), name:String(p.name||'').trim().slice(0,100),
       category:String(p.category||'Outros').trim().slice(0,50),
@@ -794,7 +799,7 @@ app.put('/api/store', galleryAdmin, async (req,res) => {
       sizes:Array.isArray(p.sizes)?p.sizes.slice(0,20).map(v=>String(v||'').trim().slice(0,30)).filter(Boolean):[],
       colors:Array.isArray(p.colors)?p.colors.slice(0,20).map(v=>String(v||'').trim().slice(0,30)).filter(Boolean):[],
       variantStock:Array.isArray(p.variantStock)?p.variantStock.slice(0,400).map(v=>({size:String(v.size||'').trim().slice(0,30),color:String(v.color||'').trim().slice(0,60),stock:Number.isInteger(Number(v.stock))&&Number(v.stock)>=0?Number(v.stock):0})):[],
-      stockProcessedPayments:Array.isArray(p.stockProcessedPayments)?p.stockProcessedPayments.map(v=>String(v||'').slice(0,80)).slice(-500):[],
+      stockProcessedPayments:(()=>{const previous=existingStore.products.find(item=>String(item.id)===String(p.id));return Array.isArray(previous?.stockProcessedPayments)?previous.stockProcessedPayments:[];})(),
       stock:Number.isInteger(Number(p.stock))&&Number(p.stock)>=0?Number(p.stock):null
     }));
     if(clean.some(p=>!Number.isFinite(p.id)||!p.name||!Number.isFinite(p.price)||p.price<=0||p.image.length>2200000||p.images.some(img=>img.length>2200000)||p.brandLogo.length>3000000||(p.images.reduce((n,img)=>n+img.length,0)+p.brandLogo.length)>10500000))
