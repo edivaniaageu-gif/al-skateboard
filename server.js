@@ -384,6 +384,10 @@ app.post('/api/create-order', async (req, res) => {
           (Array.isArray(storedProduct.colors) && storedProduct.colors.length && !storedProduct.colors.includes(color))) {
         return res.status(400).json({ error: 'Selecione um tamanho e uma cor válidos para o produto.' });
       }
+      if ((Array.isArray(storedProduct.sizes) && storedProduct.sizes.length || Array.isArray(storedProduct.colors) && storedProduct.colors.length) &&
+          (!Array.isArray(storedProduct.variantStock) || !storedProduct.variantStock.length)) {
+        return res.status(409).json({ error: 'O estoque por tamanho e cor deste produto ainda não foi configurado pela loja.' });
+      }
       if (Array.isArray(storedProduct.variantStock) && storedProduct.variantStock.length) {
         const variant = storedProduct.variantStock.find(v => (v.size || '') === size && (v.color || '') === color);
         if (!variant || Number(variant.stock) < quantity) {
