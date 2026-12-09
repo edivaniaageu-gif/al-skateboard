@@ -62,6 +62,59 @@ async function readPublishedStore() {
 }
 
 
+async function decrementStockForApprovedPayment(paymentId, orderItems) {
+  if (!Array.isArray(orderItems) || !orderItems.length) return;
+  const store = await readPublishedStore();
+  if (!store.initialized) return;
+  const grouped = new Map();
+  for (const item of orderItems) {
+    const id = String(item.id || '');
+    if (!id) continue;
+    if (!grouped.has(id)) grouped.set(id, []);
+    grouped.get(id).push(item);
+  }
+  let changed = false;
+  for (const [id, items] of grouped) {
+    const product = store.products.find(p => String(p.id) === id);
+    if (!product) continue;
+    const processed = Array.isArray(product.stockProcessedPayments) ? product.stockProcessedPayments : [];
+    if (processed.includes(String(paymentId))) continue;
+    for (const item of items) {
+      const quantity = Number(item.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1) continue;
+      if (Array.isArray(product.variantStock) && product.variantStock.length) {
+        const variant = product.variantStock.find(v => (v.size || '') === String(item.size || '') && (v.color || '') === String(item.color || ''));
+        if (!variant) throw new Error('Variação não encontrada ao atualizar estoque: ' + product.name);
+        if (Number(variant.stock) < quantity) console.error('Atenção: pedido aprovado acima do estoque disponível:', {paymentId, product:id, size:item.size, color:item.color});
+        variant.stock = Math.max(0, Number(variant.stock) - quantity);
+      } else if (Number.isInteger(product.stock)) {
+        if (product.stock < quantity) console.error('Atenção: pedido aprovado acima do estoque disponível:', {paymentId, product:id});
+        product.stock = Math.max(0, product.stock - quantity);
+      }
+    }
+    if (Array.isArray(product.variantStock) && product.variantStock.length) {
+      product.stock = product.variantStock.reduce((sum, variant) => sum + (Number(variant.stock) || 0), 0);
+    }
+    product.stockProcessedPayments = [...processed, String(paymentId)].slice(-500);
+    changed = true;
+  }
+  if (!changed) return;
+  const url = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('Supabase não configurado para atualizar o estoque.');
+  const response = await fetch(url + '/rest/v1/store_state?on_conflict=id', {
+    method: 'POST',
+    headers: {
+      apikey: key,
+      Authorization: 'Bearer ' + key,
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates,return=minimal'
+    },
+    body: JSON.stringify({id:1, products:store.products, settings:store.settings || {}, updated_at:new Date().toISOString()})
+  });
+  if (!response.ok) throw new Error('Não foi possível atualizar o estoque após o pagamento aprovado: ' + (await response.text()).slice(0,300));
+}
+
 // Integração Melhor Envio — OAuth 2.0
 const ME_CALLBACK_URL = 'https://al-skateboard-api.onrender.com/api/melhor-envio/callback';
 
@@ -318,18 +371,27 @@ app.post('/api/create-order', async (req, res) => {
       const id = String(entry.id || '');
       const quantity = Number(entry.quantity);
       const publishedStore = await readPublishedStore();
-      const product = publishedStore.products.find(p => String(p.id) === id && Number(p.price) > 0)
-        ? {id, title:publishedStore.products.find(p => String(p.id) === id).name, unit_price:Number(publishedStore.products.find(p => String(p.id) === id).price), active:true}
-        : null;
+      const storedProduct = publishedStore.products.find(p => String(p.id) === id && Number(p.price) > 0) || null;
+      const product = storedProduct ? {id, title:storedProduct.name, unit_price:Number(storedProduct.price), active:true} : null;
 
       if (!product || !Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
-        return res.status(400).json({
-          error: 'Produto ou quantidade inválida.'
-        });
+        return res.status(400).json({ error: 'Produto ou quantidade inválida.' });
       }
 
       const size = String(entry.size || '').slice(0,40);
       const color = String(entry.color || '').slice(0,60);
+      if ((Array.isArray(storedProduct.sizes) && storedProduct.sizes.length && !storedProduct.sizes.includes(size)) ||
+          (Array.isArray(storedProduct.colors) && storedProduct.colors.length && !storedProduct.colors.includes(color))) {
+        return res.status(400).json({ error: 'Selecione um tamanho e uma cor válidos para o produto.' });
+      }
+      if (Array.isArray(storedProduct.variantStock) && storedProduct.variantStock.length) {
+        const variant = storedProduct.variantStock.find(v => (v.size || '') === size && (v.color || '') === color);
+        if (!variant || Number(variant.stock) < quantity) {
+          return res.status(409).json({ error: 'Estoque insuficiente para o tamanho e a cor escolhidos. Atualize a sacola e tente novamente.' });
+        }
+      } else if (Number.isInteger(storedProduct.stock) && storedProduct.stock < quantity) {
+        return res.status(409).json({ error: 'Estoque insuficiente. Atualize a sacola e tente novamente.' });
+      }
       const displayTitle = product.title + (size ? ' — Tam: ' + size : '') + (color ? ' — Cor: ' + color : '');
       items.push({ id: product.id, title: displayTitle, quantity, currency_id: 'BRL', unit_price: product.unit_price });
       orderItems.push({ id: product.id, name: product.title, quantity, size, color, unit_price: product.unit_price });
@@ -536,6 +598,9 @@ app.post('/api/webhook', async (req, res) => {
     const orderDetails = payment.metadata?.al_order || {};
     const fulfillment = orderDetails.fulfillment || {};
     const payerName = [payment.payer?.first_name, payment.payer?.last_name].filter(Boolean).join(' ').slice(0,160);
+    if (String(payment.status) === 'approved' && String(previousOrder?.status || '') !== 'approved') {
+      await decrementStockForApprovedPayment(String(payment.id), Array.isArray(orderDetails.items) ? orderDetails.items : []);
+    }
     await upsertOrder({
       payment_id: String(payment.id), external_reference: String(payment.external_reference || ''),
       status: String(payment.status || 'unknown'), status_detail: String(payment.status_detail || '').slice(0,120),
@@ -724,6 +789,8 @@ app.put('/api/store', galleryAdmin, async (req,res) => {
       images:Array.isArray(p.images)?p.images.slice(0,3).map(img=>String(img||'')):[String(p.image||'')].filter(Boolean),
       sizes:Array.isArray(p.sizes)?p.sizes.slice(0,20).map(v=>String(v||'').trim().slice(0,30)).filter(Boolean):[],
       colors:Array.isArray(p.colors)?p.colors.slice(0,20).map(v=>String(v||'').trim().slice(0,30)).filter(Boolean):[],
+      variantStock:Array.isArray(p.variantStock)?p.variantStock.slice(0,400).map(v=>({size:String(v.size||'').trim().slice(0,30),color:String(v.color||'').trim().slice(0,60),stock:Number.isInteger(Number(v.stock))&&Number(v.stock)>=0?Number(v.stock):0})):[],
+      stockProcessedPayments:Array.isArray(p.stockProcessedPayments)?p.stockProcessedPayments.map(v=>String(v||'').slice(0,80)).slice(-500):[],
       stock:Number.isInteger(Number(p.stock))&&Number(p.stock)>=0?Number(p.stock):null
     }));
     if(clean.some(p=>!Number.isFinite(p.id)||!p.name||!Number.isFinite(p.price)||p.price<=0||p.image.length>2200000||p.images.some(img=>img.length>2200000)||p.brandLogo.length>3000000||(p.images.reduce((n,img)=>n+img.length,0)+p.brandLogo.length)>10500000))
