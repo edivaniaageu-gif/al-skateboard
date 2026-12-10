@@ -257,28 +257,24 @@ async function calculateShipping(){
  const result=document.getElementById('shippingResult');
  const cep=cepInput.value.replace(/\D/g,'');
  if(!/^\d{8}$/.test(cep)){result.textContent='Digite um CEP válido com 8 números.';return}
- if(!cart.length){result.textContent='Adicione o Shape A.L Classic à sacola para calcular.';return}
- if(cart.some(item=>String(item.id)!=='1')){
-  result.textContent='Por enquanto, a cotação automática está disponível somente para o Shape A.L Classic, enviado sozinho. Deixe apenas esse produto na sacola.';
-  return;
- }
- const quantity=cart.reduce((sum,item)=>sum+Number(item.qty||0),0);
+ if(!cart.length){result.textContent='Adicione produtos à sacola para calcular o frete.';return}
+ const items=cart.map(item=>({id:String(item.id),quantity:Number(item.qty)}));
  result.textContent='Consultando opções de frete...';
  const button=document.querySelector('#cartBackdrop button[onclick="calculateShipping()"]');
  button.disabled=true;
+ selectedShipping=null;
  try{
   const response=await fetch('https://al-skateboard-api.onrender.com/api/melhor-envio/cotacao',{
    method:'POST',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({postal_code:cep,product_id:'1',quantity})
+   body:JSON.stringify({postal_code:cep,items})
   });
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Não foi possível calcular o frete.');
   if(!Array.isArray(data.quotations)||!data.quotations.length){
-   result.textContent='Nenhuma opção de frete foi retornada para este CEP.';
+   result.textContent='Nenhuma opção de frete foi retornada para este CEP. Confira as medidas e tente outro CEP.';
    return;
   }
-  selectedShipping=null;
   result.innerHTML=data.quotations.map(option=>{
    const service=esc([option.company,option.name].filter(Boolean).join(' • ')||'Transportadora');
    const price=money(option.price);
