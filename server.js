@@ -82,18 +82,10 @@ async function decrementStockForApprovedPayment(paymentId, orderItems) {
     for (const item of items) {
       const quantity = Number(item.quantity);
       if (!Number.isInteger(quantity) || quantity < 1) continue;
-      if (Array.isArray(product.variantStock) && product.variantStock.length) {
-        const variant = product.variantStock.find(v => (v.size || '') === String(item.size || '') && (v.color || '') === String(item.color || ''));
-        if (!variant) throw new Error('Variação não encontrada ao atualizar estoque: ' + product.name);
-        if (Number(variant.stock) < quantity) console.error('Atenção: pedido aprovado acima do estoque disponível:', {paymentId, product:id, size:item.size, color:item.color});
-        variant.stock = Math.max(0, Number(variant.stock) - quantity);
-      } else if (Number.isInteger(product.stock)) {
+      if (Number.isInteger(product.stock)) {
         if (product.stock < quantity) console.error('Atenção: pedido aprovado acima do estoque disponível:', {paymentId, product:id});
         product.stock = Math.max(0, product.stock - quantity);
       }
-    }
-    if (Array.isArray(product.variantStock) && product.variantStock.length) {
-      product.stock = product.variantStock.reduce((sum, variant) => sum + (Number(variant.stock) || 0), 0);
     }
     product.stockProcessedPayments = [...processed, String(paymentId)].slice(-500);
     changed = true;
@@ -378,27 +370,11 @@ app.post('/api/create-order', async (req, res) => {
         return res.status(400).json({ error: 'Produto ou quantidade inválida.' });
       }
 
-      const size = String(entry.size || '').slice(0,40);
-      const color = String(entry.color || '').slice(0,60);
-      if ((Array.isArray(storedProduct.sizes) && storedProduct.sizes.length && !storedProduct.sizes.includes(size)) ||
-          (Array.isArray(storedProduct.colors) && storedProduct.colors.length && !storedProduct.colors.includes(color))) {
-        return res.status(400).json({ error: 'Selecione um tamanho e uma cor válidos para o produto.' });
-      }
-      if ((Array.isArray(storedProduct.sizes) && storedProduct.sizes.length || Array.isArray(storedProduct.colors) && storedProduct.colors.length) &&
-          (!Array.isArray(storedProduct.variantStock) || !storedProduct.variantStock.length)) {
-        return res.status(409).json({ error: 'O estoque por tamanho e cor deste produto ainda não foi configurado pela loja.' });
-      }
-      if (Array.isArray(storedProduct.variantStock) && storedProduct.variantStock.length) {
-        const variant = storedProduct.variantStock.find(v => (v.size || '') === size && (v.color || '') === color);
-        if (!variant || Number(variant.stock) < quantity) {
-          return res.status(409).json({ error: 'Estoque insuficiente para o tamanho e a cor escolhidos. Atualize a sacola e tente novamente.' });
-        }
-      } else if (Number.isInteger(storedProduct.stock) && storedProduct.stock < quantity) {
+      if (Number.isInteger(storedProduct.stock) && storedProduct.stock < quantity) {
         return res.status(409).json({ error: 'Estoque insuficiente. Atualize a sacola e tente novamente.' });
       }
-      const displayTitle = product.title + (size ? ' — Tam: ' + size : '') + (color ? ' — Cor: ' + color : '');
-      items.push({ id: product.id, title: displayTitle, quantity, currency_id: 'BRL', unit_price: product.unit_price });
-      orderItems.push({ id: product.id, name: product.title, quantity, size, color, unit_price: product.unit_price });
+      items.push({ id: product.id, title: product.title, quantity, currency_id: 'BRL', unit_price: product.unit_price });
+      orderItems.push({ id: product.id, name: product.title, quantity, unit_price: product.unit_price });
     }
 
     // Define entrega ou retirada. Na retirada, nenhum frete é incluído no pagamento.
@@ -796,9 +772,9 @@ app.put('/api/store', galleryAdmin, async (req,res) => {
       price:Number(p.price), desc:String(p.desc||'').slice(0,500),
       emoji:String(p.emoji||'🛹').slice(0,8), image:String(p.image||''),
       images:Array.isArray(p.images)?p.images.slice(0,3).map(img=>String(img||'')):[String(p.image||'')].filter(Boolean),
-      sizes:Array.isArray(p.sizes)?p.sizes.slice(0,20).map(v=>String(v||'').trim().slice(0,30)).filter(Boolean):[],
-      colors:Array.isArray(p.colors)?p.colors.slice(0,20).map(v=>String(v||'').trim().slice(0,30)).filter(Boolean):[],
-      variantStock:Array.isArray(p.variantStock)?p.variantStock.slice(0,400).map(v=>({size:String(v.size||'').trim().slice(0,30),color:String(v.color||'').trim().slice(0,60),stock:Number.isInteger(Number(v.stock))&&Number(v.stock)>=0?Number(v.stock):0})):[],
+      sizes:[],
+      colors:[],
+      variantStock:[],
       stockProcessedPayments:(()=>{const previous=existingStore.products.find(item=>String(item.id)===String(p.id));return Array.isArray(previous?.stockProcessedPayments)?previous.stockProcessedPayments:[];})(),
       stock:Number.isInteger(Number(p.stock))&&Number(p.stock)>=0?Number(p.stock):null
     }));
