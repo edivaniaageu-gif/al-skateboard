@@ -127,29 +127,7 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
  <div id="adminOrders" class="admin-products">Entre no painel para consultar os pedidos.</div>
 
  <hr style="margin:28px 0;border:0;border-top:1px solid var(--line)">
- <h3>Galeria de fotos — aprovação</h3>
- <div class="note">As fotos enviadas pelos clientes ficam privadas até sua aprovação. As fotos adicionadas por você são publicadas diretamente.</div>
- <div id="galleryAdminLogin" style="max-width:420px">
-  <div class="field"><label for="galleryAdminPassword">Senha de administração da galeria</label><input id="galleryAdminPassword" type="password" autocomplete="current-password" placeholder="Digite sua senha"></div>
-  <button class="cta" type="button" onclick="galleryAdminLogin()">ACESSAR GALERIA</button>
- </div>
- <div id="galleryAdminArea" style="display:none">
-  <h4>Adicionar foto da loja</h4>
-  <div class="admin-grid">
-   <div class="field"><label for="ownerPhotoName">Nome</label><input id="ownerPhotoName" maxlength="60" value="A.L Skateboard"></div>
-   <div class="field"><label for="ownerPhotoFile">Foto</label><input id="ownerPhotoFile" type="file" accept="image/jpeg,image/png,image/webp"></div>
-   <div class="field" style="grid-column:1/-1"><label for="ownerPhotoCaption">Legenda</label><input id="ownerPhotoCaption" maxlength="240" placeholder="Legenda da foto"></div>
-  </div>
-  <button class="cta" type="button" onclick="uploadOwnerPhoto()">PUBLICAR FOTO DA LOJA</button>
-  <p id="galleryAdminStatus" role="status"></p>
-  <h4>Fotos aguardando aprovação</h4>
-  <div id="pendingGalleryPhotos" class="admin-products">Carregando...</div>
-  <h4>Fotos publicadas na galeria</h4>
-  <p style="font-size:13px;color:#666">Aqui você pode remover fotos que já estão visíveis para os clientes.</p>
-  <div id="publishedGalleryPhotos" class="admin-products">Carregando...</div>
-  <button class="pill" type="button" onclick="galleryAdminLogout()">SAIR DA GALERIA</button>
- </div>
-\n <button class="cta" type="button" onclick="openProductForm()">CADASTRAR PRODUTO</button>
+ <button class="cta" type="button" onclick="openProductForm()">CADASTRAR PRODUTO</button>
  <div id="productEditor" style="display:none;margin-top:16px">
   <h3 id="productEditorTitle">Cadastrar produto</h3><div class="admin-grid">
    <div class="field"><label>Nome do produto</label><input id="pName" placeholder="Ex.: Camiseta A.L Logo"></div>
@@ -180,6 +158,30 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
   </div>
  </div>
  <div class="admin-products" id="adminProducts"></div>
+
+ <h3>Galeria de fotos — aprovação</h3>
+ <div class="note">As fotos enviadas pelos clientes ficam privadas até sua aprovação. As fotos adicionadas por você são publicadas diretamente.</div>
+ <div id="galleryAdminLogin" style="max-width:420px">
+  <div class="field"><label for="galleryAdminPassword">Senha de administração da galeria</label><input id="galleryAdminPassword" type="password" autocomplete="current-password" placeholder="Digite sua senha"></div>
+  <button class="cta" type="button" onclick="galleryAdminLogin()">ACESSAR GALERIA</button>
+ </div>
+ <div id="galleryAdminArea" style="display:none">
+  <h4>Adicionar foto da loja</h4>
+  <div class="admin-grid">
+   <div class="field"><label for="ownerPhotoName">Nome</label><input id="ownerPhotoName" maxlength="60" value="A.L Skateboard"></div>
+   <div class="field"><label for="ownerPhotoFile">Foto</label><input id="ownerPhotoFile" type="file" accept="image/jpeg,image/png,image/webp"></div>
+   <div class="field" style="grid-column:1/-1"><label for="ownerPhotoCaption">Legenda</label><input id="ownerPhotoCaption" maxlength="240" placeholder="Legenda da foto"></div>
+  </div>
+  <button class="cta" type="button" onclick="uploadOwnerPhoto()">PUBLICAR FOTO DA LOJA</button>
+  <p id="galleryAdminStatus" role="status"></p>
+  <h4>Fotos aguardando aprovação</h4>
+  <div id="pendingGalleryPhotos" class="admin-products">Carregando...</div>
+  <h4>Fotos publicadas na galeria</h4>
+  <p style="font-size:13px;color:#666">Aqui você pode remover fotos que já estão visíveis para os clientes.</p>
+  <div id="publishedGalleryPhotos" class="admin-products">Carregando...</div>
+  <button class="pill" type="button" onclick="galleryAdminLogout()">SAIR DA GALERIA</button>
+ </div>
+\n
  <button class="cta" type="button" onclick="openSettingsForm()">EDITAR DADOS DA LOJA</button>
  <div id="settingsEditor" style="display:none;margin-top:16px">
   <h3 style="margin-top:25px">Dados da loja</h3><div class="admin-grid">
