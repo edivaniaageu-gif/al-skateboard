@@ -264,30 +264,45 @@ async function getMelhorEnvioAccessToken() {
 }
 
 // Cotação de frete — somente consulta, não compra nem gera etiqueta
+const SHIPPING_PACKAGE_SUGGESTIONS = {"Skate":{"weight":2,"height":15,"width":25,"length":85},"Skate completo montado":{"weight":2.8,"height":18,"width":28,"length":88},"Shape":{"weight":1.5,"height":8,"width":25,"length":85},"Lixa":{"weight":0.15,"height":3,"width":23,"length":85},"Truck":{"weight":0.8,"height":8,"width":18,"length":22},"Rodas":{"weight":0.45,"height":7,"width":12,"length":18},"Rolamentos":{"weight":0.15,"height":5,"width":10,"length":12},"Amortecedores e buchas":{"weight":0.12,"height":5,"width":9,"length":12},"Pads e elevadores":{"weight":0.12,"height":4,"width":10,"length":15},"Parafusos de base":{"weight":0.12,"height":4,"width":9,"length":12},"Porcas e arruelas":{"weight":0.08,"height":4,"width":8,"length":10},"Eixos e componentes de truck":{"weight":0.25,"height":5,"width":10,"length":15},"Pivôs e pivot cups":{"weight":0.1,"height":4,"width":8,"length":10},"Espaçadores e speed rings":{"weight":0.08,"height":4,"width":8,"length":10},"Peças para longboard":{"weight":1,"height":10,"width":25,"length":35},"Chaves T e Y":{"weight":0.25,"height":5,"width":12,"length":18},"Ferramentas e chaves":{"weight":0.3,"height":5,"width":12,"length":20},"Ferragens e parafusos diversos":{"weight":0.15,"height":4,"width":9,"length":12},"Lubrificantes e manutenção":{"weight":0.2,"height":7,"width":10,"length":14},"Acessórios de montagem":{"weight":0.2,"height":5,"width":10,"length":15},"Capacetes":{"weight":0.65,"height":23,"width":25,"length":28},"Joelheiras":{"weight":0.45,"height":12,"width":22,"length":28},"Cotoveleiras":{"weight":0.3,"height":10,"width":18,"length":24},"Munhequeiras e protetores":{"weight":0.25,"height":8,"width":16,"length":22},"Kits de proteção":{"weight":1,"height":18,"width":25,"length":30},"Roupas":{"weight":0.4,"height":6,"width":26,"length":36},"Camisetas":{"weight":0.3,"height":5,"width":24,"length":32},"Moletons e jaquetas":{"weight":0.75,"height":10,"width":30,"length":38},"Calças e bermudas":{"weight":0.55,"height":8,"width":28,"length":36},"Meias":{"weight":0.15,"height":4,"width":15,"length":20},"Calçados":{"weight":1.3,"height":16,"width":27,"length":36},"Tênis":{"weight":1.3,"height":16,"width":27,"length":36},"Bonés":{"weight":0.4,"height":16,"width":23,"length":26},"Gorros e chapéus":{"weight":0.25,"height":10,"width":22,"length":25},"Mochilas":{"weight":0.7,"height":12,"width":30,"length":40},"Bolsas e pochetes":{"weight":0.3,"height":8,"width":20,"length":25},"Bags e capas para skate":{"weight":0.6,"height":10,"width":28,"length":90},"Acessórios":{"weight":0.35,"height":9,"width":20,"length":27},"Adesivos e patches":{"weight":0.08,"height":2,"width":12,"length":18},"Chaveiros":{"weight":0.1,"height":4,"width":8,"length":10},"Carteiras":{"weight":0.2,"height":5,"width":12,"length":16},"Óculos e acessórios pessoais":{"weight":0.2,"height":7,"width":12,"length":18},"Garrafas e utilidades":{"weight":0.45,"height":12,"width":12,"length":25},"Decoração e colecionáveis":{"weight":0.5,"height":12,"width":20,"length":25},"Outros":{"weight":0.35,"height":9,"width":20,"length":27}};
+function getProductShippingPackage(product) {
+  const fields = ['shippingWeight','shippingHeight','shippingWidth','shippingLength'];
+  const values = fields.map(key => Number(product?.[key]));
+  if (values.every(value => Number.isFinite(value) && value > 0)) {
+    return { weight: values[0], height: values[1], width: values[2], length: values[3] };
+  }
+  return SHIPPING_PACKAGE_SUGGESTIONS[String(product?.category || 'Outros')] || SHIPPING_PACKAGE_SUGGESTIONS.Outros;
+}
+
 app.post('/api/melhor-envio/cotacao', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const postalCode = String(req.body?.postal_code || '').replace(/\D/g, '');
-    const productId = String(req.body?.product_id || '1');
-    const quantity = Number(req.body?.quantity || 1);
+    const entries = Array.isArray(req.body?.items) ? req.body.items : [];
     if (!/^\d{8}$/.test(postalCode)) {
       return res.status(400).json({ error: 'Informe um CEP de destino válido com 8 números.' });
     }
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
-      return res.status(400).json({ error: 'Quantidade inválida.' });
+    if (!entries.length || entries.length > 50) {
+      return res.status(400).json({ error: 'Adicione produtos à sacola para calcular o frete.' });
     }
-    const product = catalog.products.find(p => p.id === productId && p.active);
-    if (!product) return res.status(400).json({ error: 'Produto inválido.' });
-
-    // Medidas provisórias do Shape A.L Classic embalado individualmente.
-    // Confirmar dimensões e peso reais da embalagem antes de usar valores comerciais.
-    const packageData = productId === '1'
-      ? { width: 25, height: 10, length: 85, weight: 2 }
-      : null;
-    if (!packageData) {
-      return res.status(400).json({ error: 'As dimensões deste produto ainda não foram cadastradas.' });
+    const store = await readPublishedStore();
+    const shippingProducts = [];
+    for (const entry of entries) {
+      const id = String(entry.id || '');
+      const quantity = Number(entry.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 20) {
+        return res.status(400).json({ error: 'Quantidade inválida.' });
+      }
+      const product = store.products.find(item => String(item.id) === id && Number(item.price) > 0);
+      if (!product) return res.status(400).json({ error: 'Um dos produtos da sacola não foi encontrado.' });
+      const packageData = getProductShippingPackage(product);
+      shippingProducts.push({
+        id,
+        ...packageData,
+        insurance_value: Number(product.price),
+        quantity
+      });
     }
-
     const accessToken = await getMelhorEnvioAccessToken();
     const quoteResponse = await fetch('https://melhorenvio.com.br/api/v2/me/shipment/calculate', {
       method: 'POST',
@@ -300,37 +315,28 @@ app.post('/api/melhor-envio/cotacao', async (req, res) => {
       body: JSON.stringify({
         from: { postal_code: '08255000' },
         to: { postal_code: postalCode },
-        products: [{
-          id: product.id,
-          ...packageData,
-          insurance_value: Number(product.unit_price),
-          quantity
-        }],
+        products: shippingProducts,
         options: { receipt: false, own_hand: false }
       })
     });
     const quoteData = await quoteResponse.json();
     if (!quoteResponse.ok) {
       console.error('Erro na cotação Melhor Envio:', quoteResponse.status, JSON.stringify(quoteData).slice(0, 1500));
-      return res.status(502).json({ error: 'O Melhor Envio não conseguiu calcular o frete. Verifique o CEP e as transportadoras habilitadas.' });
+      return res.status(502).json({ error: 'O Melhor Envio não conseguiu calcular o frete. Confira o CEP e as medidas dos produtos.' });
     }
-
     const quotations = Array.isArray(quoteData) ? quoteData : [];
     return res.json({
       origin_postal_code: '08255000',
       destination_postal_code: postalCode,
-      estimated_package: packageData,
-      provisional_dimensions: true,
-      quotations: quotations
-        .filter(item => !item.error)
-        .map(item => ({
-          id: item.id,
-          name: item.name,
-          company: item.company?.name || item.company,
-          price: item.custom_price ?? item.price,
-          delivery_time: item.custom_delivery_time ?? item.delivery_time,
-          delivery_range: item.custom_delivery_range ?? item.delivery_range
-        }))
+      estimated_packages: shippingProducts.map(({id,width,height,length,weight,quantity}) => ({id,width,height,length,weight,quantity})),
+      quotations: quotations.filter(item => !item.error).map(item => ({
+        id: item.id,
+        name: item.name,
+        company: item.company?.name || item.company,
+        price: item.custom_price ?? item.price,
+        delivery_time: item.custom_delivery_time ?? item.delivery_time,
+        delivery_range: item.custom_delivery_range ?? item.delivery_range
+      }))
     });
   } catch (error) {
     console.error('Erro na cotação Melhor Envio:', error.message);
@@ -396,13 +402,23 @@ app.post('/api/create-order', async (req, res) => {
       if (addressCep.length !== 8 || addressCep !== String(req.body?.shipping?.postal_code || '').replace(/\D/g, '') || !address.street_type || !String(address.street || '').trim() || !String(address.number || '').trim() || !String(address.neighborhood || '').trim() || !String(address.city || '').trim() || !/^[A-Z]{2}$/.test(String(address.state || ''))) {
         return res.status(400).json({ error: 'Informe o endereço completo e confira o CEP.' });
       }
-      // Recalcula no servidor o frete selecionado para impedir alteração do preço no navegador.
+      // Recalcula no servidor o frete selecionado usando os dados oficiais de cada produto.
       const shipping = req.body?.shipping;
-      if (!shipping || !/^\\d{8}$/.test(String(shipping.postal_code || '')) || !String(shipping.service_id || '')) {
+      if (!shipping || !/^\d{8}$/.test(String(shipping.postal_code || '')) || !String(shipping.service_id || '')) {
         return res.status(400).json({ error: 'Selecione uma opção de frete válida antes de pagar.' });
       }
-      if (items.length !== 1 || items[0].id !== '1') {
-        return res.status(400).json({ error: 'O frete automático está disponível somente para o Shape A.L Classic enviado sozinho.' });
+      const shippingStore = await readPublishedStore();
+      const shippingProducts = [];
+      for (const item of orderItems) {
+        const storedProduct = shippingStore.products.find(product => String(product.id) === String(item.id));
+        if (!storedProduct) return res.status(400).json({ error: 'Não foi possível localizar um produto para confirmar o frete.' });
+        const packageData = getProductShippingPackage(storedProduct);
+        shippingProducts.push({
+          id: String(item.id),
+          ...packageData,
+          insurance_value: Number(item.unit_price),
+          quantity: Number(item.quantity)
+        });
       }
       const shippingToken = await getMelhorEnvioAccessToken();
       const shippingResponse = await fetch('https://melhorenvio.com.br/api/v2/me/shipment/calculate', {
@@ -416,11 +432,7 @@ app.post('/api/create-order', async (req, res) => {
         body: JSON.stringify({
           from: { postal_code: '08255000' },
           to: { postal_code: String(shipping.postal_code) },
-          products: [{
-            id: '1', width: 25, height: 10, length: 85, weight: 2,
-            insurance_value: Number(items[0].unit_price),
-            quantity: Number(items[0].quantity)
-          }],
+          products: shippingProducts,
           options: { receipt: false, own_hand: false }
         })
       });
@@ -776,7 +788,11 @@ app.put('/api/store', galleryAdmin, async (req,res) => {
       colors:[],
       variantStock:[],
       stockProcessedPayments:(()=>{const previous=existingStore.products.find(item=>String(item.id)===String(p.id));return Array.isArray(previous?.stockProcessedPayments)?previous.stockProcessedPayments:[];})(),
-      stock:Number.isInteger(Number(p.stock))&&Number(p.stock)>=0?Number(p.stock):null
+      stock:Number.isInteger(Number(p.stock))&&Number(p.stock)>=0?Number(p.stock):null,
+      shippingWeight:Number.isFinite(Number(p.shippingWeight))&&Number(p.shippingWeight)>0?Number(p.shippingWeight):null,
+      shippingHeight:Number.isFinite(Number(p.shippingHeight))&&Number(p.shippingHeight)>0?Number(p.shippingHeight):null,
+      shippingWidth:Number.isFinite(Number(p.shippingWidth))&&Number(p.shippingWidth)>0?Number(p.shippingWidth):null,
+      shippingLength:Number.isFinite(Number(p.shippingLength))&&Number(p.shippingLength)>0?Number(p.shippingLength):null
     }));
     if(clean.some(p=>!Number.isFinite(p.id)||!p.name||!Number.isFinite(p.price)||p.price<=0||p.image.length>2200000||p.images.some(img=>img.length>2200000)||p.brandLogo.length>3000000||(p.images.reduce((n,img)=>n+img.length,0)+p.brandLogo.length)>10500000))
       return res.status(400).json({error:'Confira os nomes, preços e imagens dos produtos.'});
