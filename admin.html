@@ -177,6 +177,8 @@ footer{background:#0a0d1e;color:#c8cada;padding:38px 20px;text-align:center;font
   <h4>Fotos aguardando aprovação</h4>
   <div id="pendingGalleryPhotos" class="admin-products">Carregando...</div>
   <h4>Fotos publicadas na galeria</h4>
+  <button class="cta" type="button" onclick="downloadApprovedGallery()">BAIXAR FOTOS APROVADAS (ZIP)</button>
+  <p style="font-size:13px;color:#666">O arquivo contém somente as fotos já aprovadas e publicadas.</p>
   <p style="font-size:13px;color:#666">Aqui você pode remover fotos que já estão visíveis para os clientes.</p>
   <div id="publishedGalleryPhotos" class="admin-products">Carregando...</div>
   <button class="pill" type="button" onclick="galleryAdminLogout()">SAIR DA GALERIA</button>
@@ -547,6 +549,18 @@ async function loadPendingGallery(){
   if(!response.ok) throw new Error(data.error||'Falha ao carregar.');
   target.innerHTML=data.photos.length?data.photos.map(p=>'<div style="padding:14px;border:1px solid var(--line);border-radius:10px;margin:10px 0"><img src="'+esc(p.image_url)+'" alt="Foto enviada por '+esc(p.name)+'" style="width:100%;max-width:280px;max-height:220px;object-fit:cover;border-radius:8px"><p><b>'+esc(p.name)+'</b></p><p>'+esc(p.caption||'')+'</p><button class="pill" style="background:var(--navy);color:white;border:0;margin:4px 4px 4px 0" type="button" onclick="reviewGalleryPhoto(\''+p.id+'\',\'approved\')">APROVAR E PUBLICAR</button> <button class="pill" style="background:var(--navy);color:white;border:0;margin:4px 4px 4px 0" type="button" onclick="reviewGalleryPhoto(\''+p.id+'\',\'rejected\')">RECUSAR</button></div>').join(''):'<p>Nenhuma foto aguardando aprovação.</p>';
  }catch(e){target.textContent=e.message;}
+}
+async function downloadApprovedGallery(){
+ const status=document.getElementById('galleryAdminStatus');
+ status.textContent='Preparando arquivo com as fotos aprovadas...';
+ try{
+  const response=await fetch(GALLERY_API+'/admin/download-approved',{headers:{Authorization:'Bearer '+galleryAdminToken}});
+  if(!response.ok){let message='Não foi possível baixar as fotos.';try{const data=await response.json();message=data.error||message;}catch(_){}throw new Error(message);}
+  const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='fotos-aprovadas-al-skateboard.zip';document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+  status.textContent='Arquivo ZIP preparado com as fotos aprovadas.';
+ }catch(error){status.textContent=error.message;}
 }
 async function loadPublishedGallery(){
  const target=document.getElementById('publishedGalleryPhotos');
