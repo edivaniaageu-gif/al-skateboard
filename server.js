@@ -1,6 +1,7 @@
 
 const express = require('express');
 const multer = require('multer');
+const archiver = require('archiver');
 const { randomUUID, randomBytes, createHmac, timingSafeEqual } = require('crypto');
 const catalog = require('./catalog.json');
 
@@ -945,6 +946,33 @@ app.get('/api/gallery/admin/pending',galleryAdmin,async (_req,res)=>{
     const photos=await Promise.all(rows.map(async p=>({...p,image_url:await gallerySignedUrl(p.image_path)})));
     res.json({photos});
   } catch(error) { console.error('Painel da galeria:',error); res.status(503).json({error:'Não foi possível carregar as fotos.'}); }
+});
+
+app.get('/api/gallery/admin/download-approved',galleryAdmin,async (_req,res)=>{
+  try {
+    const rows=await galleryDb('customer_photos?select=id,name,image_path&status=eq.approved&order=created_at.desc');
+    if(!rows.length) return res.status(404).json({error:'Ainda não há fotos aprovadas para baixar.'});
+    const {url}=galleryConfig();
+    const archive=archiver('zip',{zlib:{level:6}});
+    res.setHeader('Content-Type','application/zip');
+    res.setHeader('Content-Disposition','attachment; filename="fotos-aprovadas-al-skateboard.zip"');
+    archive.on('error',error=>{console.error('Compactar fotos aprovadas:',error);res.destroy(error);});
+    archive.pipe(res);
+    for(let i=0;i<rows.length;i++){
+      const photo=rows[i];
+      const storage=await fetch(url+'/storage/v1/object/authenticated/'+galleryBucket+'/'+photo.image_path,{headers:galleryHeaders()});
+      if(!storage.ok) throw new Error('Não foi possível baixar uma das fotos aprovadas.');
+      const bytes=Buffer.from(await storage.arrayBuffer());
+      const ext=(String(photo.image_path).split('.').pop()||'jpg').replace(/[^a-z0-9]/gi,'').toLowerCase();
+      const safeName=String(photo.name||'foto').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,40)||'foto';
+      archive.append(bytes,{name:String(i+1).padStart(3,'0')+'-'+safeName+'.'+ext});
+    }
+    await archive.finalize();
+  } catch(error) {
+    console.error('Baixar fotos aprovadas:',error);
+    if(!res.headersSent) res.status(503).json({error:error.message||'Não foi possível preparar o arquivo ZIP.'});
+    else res.destroy(error);
+  }
 });
 
 app.get('/api/gallery/admin/published',galleryAdmin,async (_req,res)=>{
